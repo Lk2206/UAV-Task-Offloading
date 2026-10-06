@@ -113,10 +113,12 @@ def dynamic_programming_offloading(
     sorted_cloud_ids = sorted(cloud_map.keys())
     cloud_index_map = {cid: idx for idx, cid in enumerate(sorted_cloud_ids)}
 
-    # Discretization factor
+    # Discretization and state-bound validation
     step = float(discretization_step)
-    if step <= 0:
-        raise ValueError("discretization_step must be positive.")
+    if step <= 0 or not math.isfinite(step):
+        raise ValueError("discretization_step must be a positive finite number.")
+    if int(max_states) < 1:
+        raise ValueError("max_states must be at least 1.")
 
     # Compute discrete capacity bounds and slot limits
     num_tasks = len(tasks)
@@ -438,6 +440,7 @@ def dynamic_programming_offloading(
         "cloud_cpu_utilization": round(cloud_util, 2),
         "uav_cpu_utilization": round(uav_util, 2),
         "dp_states_evaluated": total_states_evaluated,
+        "discretization_step": step,
         "is_optimal": True
     }
 

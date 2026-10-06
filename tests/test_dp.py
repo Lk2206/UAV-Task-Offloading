@@ -137,3 +137,25 @@ def test_dp_unreachable_network_node_is_infeasible():
     assert "Cloud 1" not in locations
     assert locations.count("Edge 1") == 1
     assert locations.count("Not Allocated") == 1
+
+
+def test_dp_validates_step_and_state_bounds():
+    uav = UAV(1, cpu_capacity=3.0)
+    edge = EdgeServer(1, cpu_capacity=10.0, max_tasks=5, bandwidth=300.0)
+    cloud = CloudServer(1, cpu_capacity=50.0, max_tasks=20, bandwidth=80.0)
+    tasks = [
+        Task(i, 1, f"T{i}", size=10, cpu_required=1.0, priority="Medium", deadline=5.0)
+        for i in range(1, 5)
+    ]
+
+    with pytest.raises(ValueError, match="discretization_step"):
+        dynamic_programming_offloading(tasks, [uav], edge, cloud, discretization_step=0.0)
+
+    with pytest.raises(ValueError, match="max_states"):
+        dynamic_programming_offloading(tasks, [uav], edge, cloud, max_states=0)
+
+    with pytest.raises(DPInstanceTooLargeError, match="max_states=2"):
+        dynamic_programming_offloading(tasks, [uav], edge, cloud, max_states=2)
+
+    ok = dynamic_programming_offloading(tasks[:1], [uav], edge, cloud, discretization_step=0.5)
+    assert ok.metrics["discretization_step"] == 0.5
