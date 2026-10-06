@@ -298,3 +298,17 @@ def test_simulate_rejects_invalid_cpu_or_deadline(client, bad_field, bad_value):
     res = client.post("/api/simulate", json={"algorithm": "greedy", "custom_tasks": [task]})
     assert res.status_code == 400
     assert "error" in res.get_json()
+
+
+def test_rejects_invalid_custom_uavs_and_compare_invalid_tasks(client):
+    res_env = client.post("/api/environment", json={
+        "config": {"num_uavs": 1, "custom_uavs": [{"cpu_capacity": 2.0}]}
+    })
+    assert res_env.status_code == 400
+    assert "error" in res_env.get_json()
+
+    res_cmp = client.post("/api/compare", json={
+        "custom_tasks": [{"task_id": 1, "uav_id": 1, "task_type": "T", "size": -5, "cpu_required": 1, "priority": "Low", "deadline": 5}]
+    })
+    assert res_cmp.status_code == 400
+    assert "error" in res_cmp.get_json()

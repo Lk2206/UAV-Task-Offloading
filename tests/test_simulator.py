@@ -122,3 +122,13 @@ def test_compare_all_marks_dp_unsupported_above_task_threshold():
     assert comp["results"]["greedy"]["metrics"]["tasks_completed"] > 0
     assert comp["results"]["dp"]["status"] == "unsupported"
     assert comp["results"]["dp"]["metrics"]["delay_improvement_pct"] is None
+
+
+def test_generate_random_workload_validates_bounds():
+    with pytest.raises(ValueError, match="num_tasks"):
+        generate_random_workload(num_tasks=-1, num_uavs=3)
+
+    with pytest.raises(ValueError, match="num_uavs"):
+        generate_random_workload(num_tasks=4, num_uavs=0)
+
+    assert generate_random_workload(num_tasks=0, num_uavs=2) == []

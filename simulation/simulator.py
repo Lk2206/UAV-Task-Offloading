@@ -49,6 +49,11 @@ def generate_random_workload(
     """
     Generates a deterministic synthetic workload based on seed and parameter bounds.
     """
+    if int(num_tasks) < 0:
+        raise ValueError("num_tasks must be nonnegative.")
+    if int(num_uavs) < 1:
+        raise ValueError("num_uavs must be at least 1.")
+
     rng = random.Random(seed)
     tasks = []
 
