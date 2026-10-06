@@ -28,14 +28,29 @@ class Graph:
     def add_edge(self, source, destination, weight):
         """
         Add a weighted directed edge from source to destination.
-        Validates that the weight is nonnegative.
+        Validates that the weight is a finite nonnegative number.
         """
-        if weight < 0:
-            raise ValueError(f"Dijkstra requires nonnegative weights. Got {weight} on edge {source} -> {destination}")
+        if isinstance(weight, bool):
+            raise ValueError(f"Edge weight must be a number, got bool on {source} -> {destination}")
+        w = float(weight)
+        if w < 0 or w == float("inf") or w != w:
+            raise ValueError(f"Dijkstra requires finite nonnegative weights. Got {weight} on edge {source} -> {destination}")
 
         self.add_node(source)
         self.add_node(destination)
-        self.graph[source].append((destination, float(weight)))
+        self.graph[source].append((destination, w))
+
+    def has_node(self, node):
+        """Return True if node exists in the graph."""
+        return node in self.graph
+
+    def node_count(self):
+        """Return total number of vertices in the graph."""
+        return len(self.graph)
+
+    def edge_count(self):
+        """Return total number of directed edges in the graph."""
+        return sum(len(adj) for adj in self.graph.values())
 
     def get_nodes(self):
         """Return all nodes in the graph."""

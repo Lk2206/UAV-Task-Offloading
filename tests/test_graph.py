@@ -55,3 +55,33 @@ def test_dijkstra_cycle_handling():
     dist, path = g.get_shortest_path("A", "C")
     assert dist == 3.0
     assert path == ["A", "B", "C"]
+
+
+def test_graph_counts_zero_weight_and_invalid_weights():
+    g = Graph()
+    g.add_edge("UAV 1", "Edge 1", 0.0)
+    assert g.has_node("UAV 1") is True
+    assert g.has_node("Cloud 1") is False
+    assert g.node_count() == 2
+    assert g.edge_count() == 1
+
+    dist, path = g.get_shortest_path("UAV 1", "Edge 1")
+    assert dist == 0.0
+    assert path == ["UAV 1", "Edge 1"]
+
+    with pytest.raises(ValueError, match="nonnegative"):
+        g.add_edge("UAV 1", "Edge 1", float("inf"))
+
+    with pytest.raises(ValueError, match="number"):
+        g.add_edge("UAV 1", "Edge 1", True)
+
+
+def test_dijkstra_distances_only_and_unknown_start():
+    g = Graph()
+    g.add_edge("A", "B", 1.5)
+    dists = g.dijkstra("A")
+    assert dists == {"A": 0.0, "B": 1.5}
+
+    dist, path = g.get_shortest_path("Unknown", "B")
+    assert dist == float("inf")
+    assert path == []
