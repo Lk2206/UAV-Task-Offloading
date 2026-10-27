@@ -27,6 +27,19 @@ class AllocationList(list):
         self.metrics = metrics or {}
 
 
+def resolve_network_route(network, source_node, target_node):
+    """
+    Resolve network latency and path between source_node and target_node.
+    Returns (float('inf'), []) when network is provided and target is unreachable.
+    """
+    if network is None:
+        return 0.0, [source_node, target_node]
+    dist, path = network.get_shortest_path(source_node, target_node)
+    if dist == float("inf"):
+        return float("inf"), []
+    return dist, (path if path else [source_node, target_node])
+
+
 def greedy_offloading(
     tasks,
     uavs,
@@ -99,12 +112,9 @@ def greedy_offloading(
         for edge_id, edge in edge_map.items():
             if edge.has_capacity(task):
                 edge_node = f"Edge {edge.server_id}"
-                latency = 0.0
-                path = [uav_node, edge_node]
-                if network is not None:
-                    dist, p = network.get_shortest_path(uav_node, edge_node)
-                    latency = dist if dist != float("inf") else 0.0
-                    path = p if p else path
+                latency, path = resolve_network_route(network, uav_node, edge_node)
+                if latency == float("inf"):
+                    continue
 
                 edge_cost = calculate_edge_cost(task, edge, network_latency=latency)
                 if edge_cost["total_delay"] != float("inf"):
@@ -124,12 +134,9 @@ def greedy_offloading(
         for cloud_id, cloud in cloud_map.items():
             if cloud.has_capacity(task):
                 cloud_node = f"Cloud {cloud.server_id}"
-                latency = 0.0
-                path = [uav_node, cloud_node]
-                if network is not None:
-                    dist, p = network.get_shortest_path(uav_node, cloud_node)
-                    latency = dist if dist != float("inf") else 0.0
-                    path = p if p else path
+                latency, path = resolve_network_route(network, uav_node, cloud_node)
+                if latency == float("inf"):
+                    continue
 
                 cloud_cost = calculate_cloud_cost(task, cloud, network_latency=latency)
                 if cloud_cost["total_delay"] != float("inf"):

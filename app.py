@@ -299,8 +299,14 @@ def compare():
         return jsonify({"error": str(ex)}), 400
 
     sim = Simulator(config)
-    comparison_data = sim.compare_all(custom_tasks=custom_tasks)
-    snapshot = sim.get_environment_snapshot(custom_tasks=custom_tasks)
+    try:
+        comparison_data = sim.compare_all(custom_tasks=custom_tasks)
+        snapshot = sim.get_environment_snapshot(custom_tasks=custom_tasks)
+    except ValueError as ex:
+        return jsonify({"error": str(ex)}), 400
+    except Exception as ex:
+        return jsonify({"error": f"Comparison failure: {str(ex)}"}), 500
+
     comparison_data["theories"] = ALGORITHM_THEORY
     comparison_data["uavs"] = snapshot["uavs"]
     comparison_data["edge_servers"] = snapshot["edge_servers"]
