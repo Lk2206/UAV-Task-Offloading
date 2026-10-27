@@ -769,7 +769,7 @@ function renderTaskManagerView() {
       <td><strong>Task ${t.task_id}</strong></td>
       <td>UAV ${t.uav_id}</td>
       <td>${escapeHtml(t.task_type)}</td>
-      <td class="mono">${Number(t.size).toFixed(1)}</td>
+      <td class="mono">${Number(Number(t.size).toFixed(4))}</td>
       <td class="mono">${Number(t.cpu_required).toFixed(1)}</td>
       <td>${renderPriorityBadge(t.priority)}</td>
       <td class="mono">${Number(t.deadline).toFixed(1)}</td>
@@ -815,7 +815,12 @@ async function saveTaskFromEditor() {
   const uavId = parseInt(document.getElementById('taskOriginUav').value, 10) || 1;
   const taskType = document.getElementById('taskTypeInput').value;
   const priority = document.getElementById('taskPriorityInput').value;
-  const size = parseFloat(document.getElementById('taskSizeInput').value) || 100;
+  const sizeRaw = document.getElementById('taskSizeInput').value.trim();
+  const size = Number(sizeRaw);
+  if (!sizeRaw || !Number.isFinite(size) || size <= 0 || size < 1 || size > 5000) {
+    showAlert('Data Size (MB) must be a valid positive number between 1 and 5000.', 'error');
+    return;
+  }
   const cpuReq = parseFloat(document.getElementById('taskCpuInput').value) || 1.0;
   const deadline = parseFloat(document.getElementById('taskDeadlineInput').value) || 5.0;
 
@@ -840,6 +845,7 @@ async function saveTaskFromEditor() {
   state.config.num_tasks = state.workload.length;
   document.getElementById('inputNumTasks').value = state.workload.length;
   cancelTaskEdit();
+  renderTaskManagerView();
   invalidateResults();
 
   await refreshSimulationAll(state.activeAlgorithm);
@@ -855,6 +861,7 @@ window.deleteTask = async function (taskId) {
   state.config.num_tasks = state.workload.length;
   document.getElementById('inputNumTasks').value = state.workload.length;
   cancelTaskEdit();
+  renderTaskManagerView();
   invalidateResults();
 
   await refreshSimulationAll(state.activeAlgorithm);

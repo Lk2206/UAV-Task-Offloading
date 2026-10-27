@@ -166,3 +166,92 @@ def test_simulate_with_custom_tasks(client):
     assert len(data["allocations"]) == 1
     assert data["allocations"][0]["task_id"] == 99
     assert data["allocations"][0]["priority"] == "High"
+
+
+@pytest.mark.parametrize("valid_size", [1, 2, 3.4, 2.5, 1.75, 5.25, 10.8, 11])
+def test_simulate_with_decimal_custom_task_size(client, valid_size):
+    payload = {
+        "algorithm": "greedy",
+        "config": {"num_uavs": 1, "num_tasks": 1, "edge_cpu_capacity": 10.0, "cloud_cpu_capacity": 50.0},
+        "custom_tasks": [
+            {
+                "task_id": 1,
+                "uav_id": 1,
+                "task_type": "Image Processing",
+                "size": valid_size,
+                "cpu_required": 2.0,
+                "priority": "Medium",
+                "deadline": 6.0
+            }
+        ]
+    }
+    res = client.post("/api/simulate", json=payload)
+    assert res.status_code == 200
+    data = res.get_json()
+    assert data["workload"][0]["size"] == pytest.approx(float(valid_size))
+    alloc = data["allocations"][0]
+    if alloc["location"].startswith("Edge"):
+        edge_bw = data["edge_servers"][0]["bandwidth"]
+        assert alloc["transmission_delay"] == pytest.approx((float(valid_size) * 8.0) / edge_bw)
+
+
+@pytest.mark.parametrize("invalid_size", [0, -1, -2.5, "abc", True, 5001])
+def test_simulate_rejects_invalid_custom_task_size(client, invalid_size):
+    payload = {
+        "algorithm": "greedy",
+        "config": {"num_uavs": 1, "num_tasks": 1},
+        "custom_tasks": [
+            {
+                "task_id": 1,
+                "uav_id": 1,
+                "task_type": "Image Processing",
+                "size": invalid_size,
+                "cpu_required": 2.0,
+                "priority": "Medium",
+                "deadline": 6.0
+            }
+        ]
+    }
+    res = client.post("/api/simulate", json=payload)
+    assert res.status_code == 400
+    data = res.get_json()
+    assert "error" in data
+
+
+def test_compare_with_infeasible_tasks_returns_strict_json(client):
+    import json
+
+    payload = {
+        "config": {
+            "num_uavs": 3,
+            "num_edge_servers": 1,
+            "num_cloud_servers": 1,
+            "edge_cpu_capacity": 10.0,
+            "edge_bandwidth": 100.0,
+            "edge_max_tasks": 1,
+            "cloud_cpu_capacity": 50.0,
+            "cloud_bandwidth": 1000.0,
+            "cloud_max_tasks": 2,
+            "num_tasks": 6,
+            "seed": 42,
+            "use_benchmark_workload": False
+        },
+        "custom_tasks": [
+            {"task_id": 1, "uav_id": 1, "task_type": "Image Processing", "priority": "Medium", "size": 2, "cpu_required": 4, "deadline": 5},
+            {"task_id": 2, "uav_id": 2, "task_type": "Object Detection", "priority": "Medium", "size": 2, "cpu_required": 5, "deadline": 5},
+            {"task_id": 3, "uav_id": 3, "task_type": "Mapping", "priority": "Medium", "size": 3, "cpu_required": 5, "deadline": 5},
+            {"task_id": 4, "uav_id": 1, "task_type": "Video Analytics", "priority": "High", "size": 1, "cpu_required": 14, "deadline": 4},
+            {"task_id": 5, "uav_id": 2, "task_type": "Surveillance", "priority": "High", "size": 3, "cpu_required": 18, "deadline": 4},
+            {"task_id": 6, "uav_id": 3, "task_type": "Image Processing", "priority": "High", "size": 5, "cpu_required": 25, "deadline": 4},
+        ]
+    }
+    res = client.post("/api/compare", json=payload)
+    assert res.status_code == 200
+    parsed = json.loads(
+        res.data.decode("utf-8"),
+        parse_constant=lambda x: (_ for _ in ()).throw(ValueError(f"Invalid JSON constant: {x}"))
+    )
+    dp_t6 = parsed["results"]["dp"]["allocations"][5]
+    assert dp_t6["task_id"] == 6
+    assert dp_t6["status"] == "Infeasible"
+    assert dp_t6["delay"] is None

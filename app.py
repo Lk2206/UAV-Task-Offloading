@@ -11,6 +11,7 @@ Endpoints:
 
 import sys
 import os
+import math
 from flask import Flask, render_template, request, jsonify
 
 # Ensure local modules can be imported
@@ -143,6 +144,17 @@ def get_config():
     })
 
 
+def _sanitize_json_numbers(obj):
+    """Recursively convert non-finite floats (inf, -inf, nan) to None for strict JSON."""
+    if isinstance(obj, float):
+        return obj if math.isfinite(obj) else None
+    if isinstance(obj, dict):
+        return {k: _sanitize_json_numbers(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_sanitize_json_numbers(v) for v in obj]
+    return obj
+
+
 def _parse_simulation_request(data):
     """Parse and validate simulation configuration and optional custom tasks."""
     config = Simulator.get_default_config()
@@ -185,12 +197,18 @@ def _parse_simulation_request(data):
         try:
             custom_tasks = []
             for t in data["custom_tasks"]:
+                raw_size = t["size"]
+                if isinstance(raw_size, bool):
+                    raise ValueError("Task size must be a positive number.")
+                size_val = float(raw_size)
+                if not math.isfinite(size_val) or size_val <= 0 or size_val > 5000:
+                    raise ValueError("Task size must be a positive number up to 5000 MB.")
                 custom_tasks.append(
                     Task(
                         task_id=int(t["task_id"]),
                         uav_id=int(t["uav_id"]),
                         task_type=str(t["task_type"]),
-                        size=max(0.1, float(t["size"])),
+                        size=size_val,
                         cpu_required=max(0.1, float(t["cpu_required"])),
                         priority=str(t["priority"]),
                         deadline=max(0.1, float(t["deadline"]))
@@ -214,7 +232,7 @@ def get_environment():
     sim = Simulator(config)
     snapshot = sim.get_environment_snapshot(custom_tasks=custom_tasks)
     snapshot["config"] = config
-    return jsonify(snapshot)
+    return jsonify(_sanitize_json_numbers(snapshot))
 
 
 @app.route("/api/simulate", methods=["POST"])
@@ -255,7 +273,7 @@ def simulate():
     theory = ALGORITHM_THEORY.get(algo_key, {})
     snapshot = sim.get_environment_snapshot(custom_tasks=custom_tasks)
 
-    return jsonify({
+    return jsonify(_sanitize_json_numbers({
         "algorithm": result["algorithm"],
         "allocations": result["allocations"],
         "metrics": result["metrics"],
@@ -266,7 +284,7 @@ def simulate():
         "edge_servers": snapshot["edge_servers"],
         "cloud_servers": snapshot["cloud_servers"],
         "theory": theory
-    })
+    }))
 
 
 @app.route("/api/compare", methods=["POST"])
@@ -288,7 +306,7 @@ def compare():
     comparison_data["edge_servers"] = snapshot["edge_servers"]
     comparison_data["cloud_servers"] = snapshot["cloud_servers"]
 
-    return jsonify(comparison_data)
+    return jsonify(_sanitize_json_numbers(comparison_data))
 
 
 if __name__ == "__main__":
