@@ -84,11 +84,8 @@ $$\text{Delay}_{\text{total}}(i, j) = \text{Time}_{\text{trans}}(i, j) + \tau_{u
 | Algorithm | DAA Paradigm | Time Complexity | Space Complexity | Optimality Guarantee |
 | :--- | :--- | :--- | :--- | :--- |
 | **Dijkstra Routing** | Greedy (Min-Heap Priority Queue) | $\mathcal{O}((V + E) \log V)$ | $\mathcal{O}(V + E)$ | Globally optimal network latency paths |
-| **Greedy Offloading** | Greedy Heuristic | $\mathcal{O}(N \cdot (E + C))$ | $\mathcal{O}(N + U + E + C)$ | Local optimum only; no global guarantee |
+| **Greedy Offloading** | Greedy Heuristic | $\mathcal{O}(N \cdot (1 + E + C))$ | $\mathcal{O}(N + U + E + C)$ | Local optimum only; no global guarantee |
 | **Dynamic Programming** | Multidimensional Knapsack (MMKP) | $\mathcal{O}(N \cdot W_E \cdot W_C \cdot \prod W_U)$ | $\mathcal{O}(N \cdot W_E \cdot W_C)$ | Mathematically optimal for stated discrete model |
-| **EDF Scheduling** | Priority Queue / Timsort | $\mathcal{O}(N \log N) + \mathcal{O}(N \cdot \text{Loc})$ | $\mathcal{O}(N)$ | Earliest deadline timeline heuristic |
-| **Priority Scheduling** | Criticality Tiering | $\mathcal{O}(N \log N) + \mathcal{O}(N \cdot \text{Loc})$ | $\mathcal{O}(N)$ | High-criticality preservation |
-| **Combined Scheduling** | Multi-attribute Tiering | $\mathcal{O}(N \log N) + \mathcal{O}(N \cdot \text{Loc})$ | $\mathcal{O}(N)$ | Balanced criticality and deadline QoS |
 
 ### 4.1 Dynamic Programming Formulation (MMKP)
 The offloading decision is formulated as a **Multiple-Choice Multidimensional Knapsack Problem**:
@@ -111,8 +108,7 @@ UAV-Task-Offloading/
 │   ├── __init__.py
 │   ├── dynamic_programming.py    # Exact MMKP DP with capacity guards & reconstruction
 │   ├── graph.py                  # Adjacency list & Min-Heap Dijkstra with path reconstruction
-│   ├── greedy.py                 # Isolated greedy heuristic with full metrics
-│   └── scheduling.py             # EDF, Priority, Combined policies & timeline simulation
+│   └── greedy.py                 # Isolated greedy heuristic with full metrics
 ├── data/                         # Workload data stores
 ├── results/                      # Output simulation benchmarks
 ├── simulation/
@@ -131,7 +127,6 @@ UAV-Task-Offloading/
 │   ├── test_dp.py                # Exact DP recurrence, base cases, and threshold guards
 │   ├── test_graph.py             # Dijkstra, negative weight validation, and path checks
 │   ├── test_greedy.py            # Greedy feasibility, capacity constraints, non-mutation
-│   ├── test_scheduling.py        # EDF, Priority orderings and queue makespan simulation
 │   └── test_simulator.py         # Workload generator seeds and benchmark comparisons
 ├── app.py                        # Flask backend web application
 ├── cost.py                       # Validated physical cost and delay equations
@@ -198,15 +193,15 @@ python -m pytest -v
 - **Scenario Presets**:
   - *Academic Benchmark*: Canonical 4-task workload from academic baseline.
   - *Edge Capacity Stress Test*: Heavy workload testing Cloud vs. local offloading under edge saturation.
-  - *Strict Deadlines Scenario*: Low deadline thresholds demonstrating EDF queue prioritization.
+  - *Strict Deadlines Scenario*: High-load scenario with constrained deadlines comparing Greedy vs. Exact DP offloading compliance.
   - *DP Verifiable Small Instance*: Compact 5-task instance for step-by-step mathematical verification.
 - **Interactive Network Visualizer**:
   - Live Canvas rendering of UAV nodes, Edge nodes, and Cloud servers.
-  - Directional communication links displaying network latencies computed by Dijkstra.
+  - Directional communication links and shortest-latency routing paths computed by Dijkstra.
 - **Task Allocation Matrix**:
-  - Live table listing Task ID, Origin, Type, Location, Transmission Delay, Network Latency, Processing Delay, Total Response Time, Deadline, and Status.
+  - Live table listing Task ID, Origin, Type, Priority, Location, Transmission Delay, Network Latency, Processing Delay, Total Response Time, Deadline, and Status.
 - **Four Dynamic Chart.js Analytics**:
-  1. *Total Completion Delay & Makespan Comparison*.
+  1. *Total Completion Delay Comparison* (Greedy vs. Exact DP).
   2. *Algorithm Runtime in Milliseconds* (demonstrating the speed of Greedy vs. the complexity of DP).
   3. *Deadline Violations vs. Successfully Completed Tasks*.
   4. *CPU Resource Utilization by Computing Location*.

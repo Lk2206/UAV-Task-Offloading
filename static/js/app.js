@@ -43,7 +43,7 @@ const elements = {
   metricTasksSummary: document.getElementById('metricTasksSummary'),
   metricOnTime: document.getElementById('metricOnTime'),
   metricDeadlineMisses: document.getElementById('metricDeadlineMisses'),
-  metricMakespan: document.getElementById('metricMakespan'),
+  metricOnTimeRate: document.getElementById('metricOnTimeRate'),
   metricServerUtil: document.getElementById('metricServerUtil'),
   metricUavUtil: document.getElementById('metricUavUtil'),
   metricExecTime: document.getElementById('metricExecTime'),
@@ -51,7 +51,8 @@ const elements = {
   metricEnergy: document.getElementById('metricEnergy'),
   allocationTableBody: document.getElementById('allocationTableBody'),
   allocationCountBadge: document.getElementById('allocationCountBadge'),
-  networkCanvas: document.getElementById('networkCanvas')
+  networkCanvas: document.getElementById('networkCanvas'),
+  dijkstraRoutesList: document.getElementById('dijkstraRoutesList')
 };
 
 // ==========================================
@@ -254,12 +255,9 @@ function renderSimulationResult(data) {
   if (metrics.is_optimal) {
     elements.optimalityBadge.textContent = 'Mathematically Optimal (MMKP)';
     elements.optimalityBadge.className = 'badge badge-success';
-  } else if (metrics.algorithm.includes('Greedy')) {
+  } else {
     elements.optimalityBadge.textContent = 'Heuristic (Local Optimum)';
     elements.optimalityBadge.className = 'badge badge-warning';
-  } else {
-    elements.optimalityBadge.textContent = 'Timeline Scheduling Heuristic';
-    elements.optimalityBadge.className = 'badge badge-info';
   }
 
   // Metrics Boxes
@@ -270,7 +268,9 @@ function renderSimulationResult(data) {
   elements.metricOnTime.textContent = `On-Time: ${metrics.on_time_tasks}`;
 
   elements.metricDeadlineMisses.textContent = `${metrics.deadline_misses}`;
-  elements.metricMakespan.textContent = metrics.makespan ? `Makespan: ${metrics.makespan.toFixed(2)} s` : 'Single Batch';
+  const totalTasks = metrics.tasks_completed + metrics.tasks_unallocated;
+  const onTimeRate = totalTasks > 0 ? Math.round((metrics.on_time_tasks / totalTasks) * 100) : 0;
+  elements.metricOnTimeRate.textContent = `On-Time Rate: ${onTimeRate}%`;
 
   elements.metricServerUtil.textContent = `E: ${metrics.edge_cpu_utilization}% | C: ${metrics.cloud_cpu_utilization}%`;
   elements.metricUavUtil.textContent = `UAV CPU: ${metrics.uav_cpu_utilization}%`;
@@ -283,10 +283,11 @@ function renderSimulationResult(data) {
   // Render Table
   renderAllocationsTable(allocations);
 
-  // Update Network Topology
+  // Update Network Topology & Dijkstra Routes
   if (data.network) {
     state.currentTopology = data.network;
     drawNetwork(data.network, allocations);
+    renderDijkstraRoutes(data.network.dijkstra_routes || []);
   }
 }
 
@@ -296,7 +297,7 @@ function renderAllocationsTable(allocations) {
 
   if (!allocations.length) {
     elements.allocationTableBody.innerHTML = `
-      <tr><td colspan="10" class="empty-state">No tasks to display.</td></tr>
+      <tr><td colspan="11" class="empty-state">No tasks to display.</td></tr>
     `;
     return;
   }
@@ -308,23 +309,51 @@ function renderAllocationsTable(allocations) {
     if (item.status === 'Missed Deadline') statusBadgeClass = 'status-badge status-missed';
     if (item.status === 'Infeasible') statusBadgeClass = 'status-badge status-infeasible';
 
+    const priorityVal = item.priority || 'Medium';
+    const priorityClass = `priority-badge priority-${priorityVal.toLowerCase()}`;
     const delayStr = item.delay !== null && item.delay !== Infinity ? `${item.delay.toFixed(2)}s` : '∞ (Drop)';
-    const waitStr = item.waiting_time ? ` (+${item.waiting_time.toFixed(2)}s wait)` : '';
 
     tr.innerHTML = `
       <td><strong>Task ${item.task_id}</strong></td>
       <td>UAV ${item.uav_id}</td>
       <td>${item.task_type}</td>
+      <td><span class="${priorityClass}">${priorityVal}</span></td>
       <td><span class="location-tag">${item.location}</span></td>
       <td>${item.transmission_delay.toFixed(2)}s</td>
       <td>${item.network_latency.toFixed(2)}s</td>
       <td>${item.processing_delay.toFixed(2)}s</td>
-      <td><strong>${delayStr}</strong><span style="font-size:0.75rem;color:#94a3b8">${waitStr}</span></td>
+      <td><strong>${delayStr}</strong></td>
       <td>${item.deadline.toFixed(1)}s</td>
       <td><span class="${statusBadgeClass}">${item.status}</span></td>
     `;
     elements.allocationTableBody.appendChild(tr);
   });
+}
+
+function renderDijkstraRoutes(routes) {
+  if (!elements.dijkstraRoutesList) return;
+  if (!routes || !routes.length) {
+    elements.dijkstraRoutesList.innerHTML = '';
+    return;
+  }
+
+  const itemsHtml = routes
+    .map(r => {
+      const latText = r.latency !== null ? `${r.latency.toFixed(2)}s` : 'Unreachable';
+      const pathText = r.path && r.path.length ? r.path.join(' → ') : `${r.source} ✕ ${r.target}`;
+      return `
+        <div class="dijkstra-route-item">
+          <span class="route-path">${pathText}</span>
+          <span class="route-latency">${latText}</span>
+        </div>
+      `;
+    })
+    .join('');
+
+  elements.dijkstraRoutesList.innerHTML = `
+    <div class="dijkstra-routes-title">Dijkstra Shortest-Latency Paths</div>
+    <div class="dijkstra-routes-grid">${itemsHtml}</div>
+  `;
 }
 
 
@@ -342,7 +371,7 @@ function renderComparisonCharts(compData) {
   const cloudUtilData = [];
   const uavUtilData = [];
 
-  const algoKeys = ['greedy', 'dp', 'edf', 'priority', 'combined'];
+  const algoKeys = ['greedy', 'dp'];
 
   algoKeys.forEach(k => {
     const res = results[k];
@@ -379,7 +408,7 @@ function renderComparisonCharts(compData) {
       datasets: [{
         label: 'Total Completion Delay (s)',
         data: delayData,
-        backgroundColor: ['#00d2ff', '#6366f1', '#10b981', '#f59e0b', '#ec4899'],
+        backgroundColor: ['#00d2ff', '#6366f1'],
         borderRadius: 4
       }]
     },
@@ -517,25 +546,35 @@ function drawNetwork(topology, activeAllocations = []) {
     positions[node.id] = { x: w - 70, y: spacing * (i + 1) };
   });
 
+  // Collect active edges traversed by offloaded tasks (Dijkstra paths)
+  const activeEdges = new Set();
+  (activeAllocations || []).forEach(alloc => {
+    const path = alloc.path || [];
+    for (let i = 0; i < path.length - 1; i++) {
+      activeEdges.add(`${path[i]}->${path[i + 1]}`);
+    }
+  });
+
   // Draw Edges (Communication links with latencies)
   edges.forEach(edge => {
     const p1 = positions[edge.source];
     const p2 = positions[edge.target];
     if (!p1 || !p2) return;
 
+    const isActive = activeEdges.has(`${edge.source}->${edge.target}`);
     ctx.beginPath();
     ctx.moveTo(p1.x, p1.y);
     ctx.lineTo(p2.x, p2.y);
-    ctx.strokeStyle = '#1e3359';
-    ctx.lineWidth = 1.5;
-    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = isActive ? '#38bdf8' : '#1e3359';
+    ctx.lineWidth = isActive ? 2.2 : 1.5;
+    if (!isActive) ctx.setLineDash([4, 4]);
     ctx.stroke();
     ctx.setLineDash([]);
 
     // Latency Label
     const midX = (p1.x + p2.x) / 2;
     const midY = (p1.y + p2.y) / 2;
-    ctx.fillStyle = '#64748b';
+    ctx.fillStyle = isActive ? '#7dd3fc' : '#64748b';
     ctx.font = '10px "JetBrains Mono"';
     ctx.fillText(`${edge.latency.toFixed(1)}s`, midX - 10, midY - 6);
   });
@@ -595,10 +634,7 @@ function drawNetwork(topology, activeAllocations = []) {
 function formatAlgorithmName(algoKey) {
   const map = {
     greedy: 'Greedy Heuristic',
-    dp: 'Exact Dynamic Programming',
-    edf: 'Earliest Deadline First (EDF)',
-    priority: 'Priority-Based Scheduling',
-    combined: 'Combined Priority-Deadline'
+    dp: 'Exact Dynamic Programming'
   };
   return map[algoKey] || algoKey.toUpperCase();
 }

@@ -22,17 +22,24 @@ def test_compare_all_uses_identical_workload():
     sim = Simulator()
     comp = sim.compare_all()
 
-    assert "greedy" in comp["results"]
-    assert "edf" in comp["results"]
-    assert "priority" in comp["results"]
-    assert "combined" in comp["results"]
-    assert "dp" in comp["results"]
+    assert set(comp["results"].keys()) == {"greedy", "dp"}
 
-    # All algorithms should have executed on the same number of tasks
+    # Both offloading algorithms should have executed on the same number of tasks
     workload_len = len(comp["workload"])
     assert len(comp["results"]["greedy"]["allocations"]) == workload_len
-    assert len(comp["results"]["edf"]["allocations"]) == workload_len
     assert len(comp["results"]["dp"]["allocations"]) == workload_len
+
+    # Priority and deadline metadata are preserved
+    for task_dict in comp["workload"]:
+        assert "priority" in task_dict
+        assert "deadline" in task_dict
+
+
+@pytest.mark.parametrize("removed_algo", ["edf", "priority", "combined"])
+def test_removed_scheduling_algorithms_raise_value_error(removed_algo):
+    sim = Simulator()
+    with pytest.raises(ValueError, match="Unknown algorithm"):
+        sim.run_algorithm(removed_algo)
 
 
 def test_simulator_network_topology():
@@ -41,5 +48,24 @@ def test_simulator_network_topology():
 
     assert "nodes" in topo
     assert "edges" in topo
-    assert len(topo["nodes"]) >= 5 # 3 UAVs, 1 Edge, 1 Cloud
-    assert len(topo["edges"]) >= 3 # Links connecting UAVs to Edge and Edge to Cloud
+    assert "dijkstra_routes" in topo
+    assert len(topo["nodes"]) >= 5  # 3 UAVs, 1 Edge, 1 Cloud
+    assert len(topo["edges"]) >= 3  # Links connecting UAVs to Edge and Edge to Cloud
+    assert len(topo["dijkstra_routes"]) == 6  # 3 UAVs x (1 Edge + 1 Cloud)
+
+
+def test_dynamic_allocation_responds_to_capacity_changes():
+    cfg_tight = Simulator.get_default_config()
+    cfg_tight["edge_cpu_capacity"] = 2.0
+    sim_tight = Simulator(cfg_tight)
+    res_tight = sim_tight.run_algorithm("greedy")
+
+    cfg_wide = Simulator.get_default_config()
+    cfg_wide["edge_cpu_capacity"] = 50.0
+    cfg_wide["edge_bandwidth"] = 2000.0
+    sim_wide = Simulator(cfg_wide)
+    res_wide = sim_wide.run_algorithm("greedy")
+
+    locs_tight = [a["location"] for a in res_tight["allocations"]]
+    locs_wide = [a["location"] for a in res_wide["allocations"]]
+    assert locs_tight != locs_wide

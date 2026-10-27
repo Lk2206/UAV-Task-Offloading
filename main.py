@@ -6,7 +6,7 @@ from cost import (
 )
 from algorithms.graph import Graph
 from algorithms.greedy import greedy_offloading
-from algorithms.scheduling import schedule_tasks
+from algorithms.dynamic_programming import dynamic_programming_offloading
 
 # =============================
 # Create UAVs
@@ -209,7 +209,8 @@ greedy_results = greedy_offloading(
     tasks,
     uavs,
     edge1,
-    cloud1
+    cloud1,
+    network=network
 )
 
 print("\n===== GREEDY OFFLOADING RESULTS =====")
@@ -220,9 +221,10 @@ for result in greedy_results:
 
     print(
         f"Task {result['task_id']} "
-        f"({result['task_type']}) "
+        f"({result['task_type']} | Priority: {result['priority']} | Deadline: {result['deadline']}s) "
         f"-> {result['location']} "
-        f"| Delay: {result['delay']:.2f} s"
+        f"| Delay: {result['delay']:.2f} s "
+        f"| Route: {' -> '.join(result['path'])}"
     )
 
     if result["delay"] != float("inf"):
@@ -233,23 +235,34 @@ print(
     f"\nTotal Greedy Delay: "
     f"{total_greedy_delay:.2f} seconds"
 )
+
 # =============================
-# Task Scheduling
+# Dynamic Programming Offloading
 # =============================
 
-scheduled_tasks = schedule_tasks(tasks)
+dp_results = dynamic_programming_offloading(
+    tasks,
+    uavs,
+    edge1,
+    cloud1,
+    network=network,
+    discretization_step=1.0
+)
 
-print("\n===== TASK SCHEDULING =====")
+print("\n===== DYNAMIC PROGRAMMING (MMKP) RESULTS =====")
 
-for position, task in enumerate(
-    scheduled_tasks,
-    start=1
-):
+for result in dp_results:
 
     print(
-        f"{position}. "
-        f"Task {task.task_id} "
-        f"({task.task_type}) | "
-        f"Priority: {task.priority} | "
-        f"Deadline: {task.deadline}s"
+        f"Task {result['task_id']} "
+        f"({result['task_type']} | Priority: {result['priority']} | Deadline: {result['deadline']}s) "
+        f"-> {result['location']} "
+        f"| Delay: {result['delay']:.2f} s "
+        f"| Route: {' -> '.join(result['path'])}"
     )
+
+print(
+    f"\nTotal DP Delay: "
+    f"{dp_results.metrics['total_delay']:.2f} seconds "
+    f"(DP States Evaluated: {dp_results.metrics['dp_states_evaluated']})"
+)

@@ -131,7 +131,7 @@ def dynamic_programming_offloading(
         raise DPInstanceTooLargeError(
             f"Task count ({len(tasks)}) exceeds DP threshold ({MAX_RECOMMENDED_TASKS}). "
             f"The multidimensional knapsack state space grows exponentially with N. "
-            f"Use Greedy or Scheduling for larger instances."
+            f"Use Greedy for larger instances."
         )
 
     # Precalculate costs and latencies for each task across candidate options
@@ -140,10 +140,14 @@ def dynamic_programming_offloading(
         opts = []
         uav_node = f"UAV {task.uav_id}"
         source_uav = uav_map.get(task.uav_id)
-        r_disc = max(1, int(round(task.cpu_required / step)))
+        r_disc = max(1, int(math.ceil((task.cpu_required / step) - 1e-9)))
 
         # Option 1: Local UAV
-        if source_uav is not None:
+        if (
+            source_uav is not None
+            and source_uav.max_tasks >= 1
+            and task.cpu_required <= source_uav.cpu_capacity
+        ):
             u_cost = calculate_uav_cost(task, source_uav)
             if u_cost["total_delay"] != float("inf"):
                 u_idx = uav_index_map[task.uav_id]
@@ -165,60 +169,62 @@ def dynamic_programming_offloading(
                 })
 
         # Option 2: Edge Server
-        edge_node = f"Edge {primary_edge.server_id}"
-        edge_latency = 0.0
-        edge_path = [uav_node, edge_node]
-        if network is not None:
-            dist, p = network.get_shortest_path(uav_node, edge_node)
-            edge_latency = dist if dist != float("inf") else 0.0
-            edge_path = p if p else edge_path
+        if primary_edge.max_tasks >= 1 and task.cpu_required <= primary_edge.cpu_capacity:
+            edge_node = f"Edge {primary_edge.server_id}"
+            edge_latency = 0.0
+            edge_path = [uav_node, edge_node]
+            if network is not None:
+                dist, p = network.get_shortest_path(uav_node, edge_node)
+                edge_latency = dist if dist != float("inf") else 0.0
+                edge_path = p if p else edge_path
 
-        e_cost = calculate_edge_cost(task, primary_edge, network_latency=edge_latency)
-        if e_cost["total_delay"] != float("inf"):
-            opts.append({
-                "loc_type": "edge",
-                "loc_id": primary_edge.server_id,
-                "loc_name": f"Edge {primary_edge.server_id}",
-                "r_edge": r_disc,
-                "r_cloud": 0,
-                "uav_idx": None,
-                "r_uav": 0,
-                "tx_delay": e_cost["transmission_time"],
-                "net_latency": edge_latency,
-                "proc_delay": e_cost["processing_time"],
-                "total_delay": e_cost["total_delay"],
-                "energy": e_cost["uav_energy"],
-                "cost": e_cost["total_delay"],
-                "path": edge_path
-            })
+            e_cost = calculate_edge_cost(task, primary_edge, network_latency=edge_latency)
+            if e_cost["total_delay"] != float("inf"):
+                opts.append({
+                    "loc_type": "edge",
+                    "loc_id": primary_edge.server_id,
+                    "loc_name": f"Edge {primary_edge.server_id}",
+                    "r_edge": r_disc,
+                    "r_cloud": 0,
+                    "uav_idx": None,
+                    "r_uav": 0,
+                    "tx_delay": e_cost["transmission_time"],
+                    "net_latency": edge_latency,
+                    "proc_delay": e_cost["processing_time"],
+                    "total_delay": e_cost["total_delay"],
+                    "energy": e_cost["uav_energy"],
+                    "cost": e_cost["total_delay"],
+                    "path": edge_path
+                })
 
         # Option 3: Cloud Server
-        cloud_node = f"Cloud {primary_cloud.server_id}"
-        cloud_latency = 0.0
-        cloud_path = [uav_node, cloud_node]
-        if network is not None:
-            dist, p = network.get_shortest_path(uav_node, cloud_node)
-            cloud_latency = dist if dist != float("inf") else 0.0
-            cloud_path = p if p else cloud_path
+        if primary_cloud.max_tasks >= 1 and task.cpu_required <= primary_cloud.cpu_capacity:
+            cloud_node = f"Cloud {primary_cloud.server_id}"
+            cloud_latency = 0.0
+            cloud_path = [uav_node, cloud_node]
+            if network is not None:
+                dist, p = network.get_shortest_path(uav_node, cloud_node)
+                cloud_latency = dist if dist != float("inf") else 0.0
+                cloud_path = p if p else cloud_path
 
-        c_cost = calculate_cloud_cost(task, primary_cloud, network_latency=cloud_latency)
-        if c_cost["total_delay"] != float("inf"):
-            opts.append({
-                "loc_type": "cloud",
-                "loc_id": primary_cloud.server_id,
-                "loc_name": f"Cloud {primary_cloud.server_id}",
-                "r_edge": 0,
-                "r_cloud": r_disc,
-                "uav_idx": None,
-                "r_uav": 0,
-                "tx_delay": c_cost["transmission_time"],
-                "net_latency": cloud_latency,
-                "proc_delay": c_cost["processing_time"],
-                "total_delay": c_cost["total_delay"],
-                "energy": c_cost["uav_energy"],
-                "cost": c_cost["total_delay"],
-                "path": cloud_path
-            })
+            c_cost = calculate_cloud_cost(task, primary_cloud, network_latency=cloud_latency)
+            if c_cost["total_delay"] != float("inf"):
+                opts.append({
+                    "loc_type": "cloud",
+                    "loc_id": primary_cloud.server_id,
+                    "loc_name": f"Cloud {primary_cloud.server_id}",
+                    "r_edge": 0,
+                    "r_cloud": r_disc,
+                    "uav_idx": None,
+                    "r_uav": 0,
+                    "tx_delay": c_cost["transmission_time"],
+                    "net_latency": cloud_latency,
+                    "proc_delay": c_cost["processing_time"],
+                    "total_delay": c_cost["total_delay"],
+                    "energy": c_cost["uav_energy"],
+                    "cost": c_cost["total_delay"],
+                    "path": cloud_path
+                })
 
         # Option 4: Unallocated option (Fallback penalty)
         opts.append({
@@ -312,6 +318,7 @@ def dynamic_programming_offloading(
             "task_id": task.task_id,
             "uav_id": task.uav_id,
             "task_type": task.task_type,
+            "priority": task.priority,
             "location": choice["loc_name"],
             "transmission_delay": round(choice["tx_delay"], 4),
             "network_latency": round(choice["net_latency"], 4),

@@ -586,6 +586,62 @@ body {
 .status-missed { background: rgba(239, 68, 68, 0.2); color: #f87171; }
 .status-infeasible { background: rgba(100, 116, 139, 0.2); color: #94a3b8; }
 
+.priority-badge {
+  display: inline-block;
+  font-weight: 600;
+  font-size: 0.74rem;
+  padding: 0.15rem 0.45rem;
+  border-radius: 4px;
+}
+.priority-high { background: rgba(239, 68, 68, 0.18); color: #fca5a5; }
+.priority-medium { background: rgba(245, 158, 11, 0.18); color: #fde68a; }
+.priority-low { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; }
+
+/* Dijkstra Routes Summary */
+.dijkstra-routes {
+  margin-top: 0.85rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.dijkstra-routes-title {
+  font-size: 0.76rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  margin-bottom: 0.5rem;
+  font-weight: 600;
+}
+
+.dijkstra-routes-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  max-height: 150px;
+  overflow-y: auto;
+}
+
+.dijkstra-route-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  background: #091326;
+  border: 1px solid #182948;
+  border-radius: var(--radius-sm);
+  padding: 0.32rem 0.6rem;
+}
+
+.route-path {
+  color: #cbd5e1;
+}
+
+.route-latency {
+  color: var(--primary);
+  font-weight: 600;
+}
+
 /* Charts Grid */
 .charts-grid {
   display: grid;

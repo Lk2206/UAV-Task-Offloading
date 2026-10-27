@@ -42,8 +42,7 @@ UAV-Task-Offloading/
 ├── algorithms/                 # Core DAA Algorithms
 │   ├── graph.py                # Graph data structure & Dijkstra's Algorithm (Min-Heap)
 │   ├── greedy.py               # Greedy Heuristic (Fast, local optimum)
-│   ├── dynamic_programming.py  # Exact DP solver (MMKP Knapsack formulation)
-│   └── scheduling.py           # Priority, EDF, & Combined timeline scheduling
+│   └── dynamic_programming.py  # Exact DP solver (MMKP Knapsack formulation)
 │
 ├── simulation/                 # Simulation Engine
 │   └── simulator.py            # Workload generator (with random seed) & comparative runner
@@ -55,13 +54,12 @@ UAV-Task-Offloading/
 │   ├── css/style.css           # Styling (responsive grid, glowing accents, badges)
 │   └── js/app.js               # Client controller (Chart.js charts + Canvas topology)
 │
-└── tests/                      # Automated Test Suite (30 tests)
+└── tests/                      # Automated Test Suite
     ├── test_api.py             # Flask endpoint tests
     ├── test_cost.py            # Delay & energy calculation tests
     ├── test_dp.py              # Dynamic programming correctness tests
     ├── test_graph.py           # Dijkstra & graph validation tests
     ├── test_greedy.py          # Greedy capacity & non-mutation tests
-    ├── test_scheduling.py      # EDF/Priority scheduling tests
     └── test_simulator.py       # Fair workload comparison tests
 ```
 
@@ -88,12 +86,6 @@ When explaining this project to professors, evaluators, or team members:
 - **State Space**: Tracks discretized CPU capacities consumed at Edge, Cloud, and each UAV: $\text{DP}(i, w_e, w_c, \mathbf{u})$.
 - **Optimality**: Guaranteed mathematically optimal for the discrete model. Backpointers reconstruct the exact chosen locations.
 - **Safety Guard**: Bounded to instances ($N \le 25$) to prevent exponential memory consumption.
-
-### 4. Scheduling & Execution Timeline (`algorithms/scheduling.py`)
-- **Earliest Deadline First (EDF)**: Sorts tasks by ascending deadline.
-- **Priority-Based**: Sorts tasks by High $\to$ Medium $\to$ Low priority.
-- **Combined**: High-priority tier first, sorted by earliest deadline within each tier.
-- **Queue Simulation**: Tasks queue on servers; waiting time is factored into completion time ($\text{Completion} = \text{Start} + \text{Processing}$).
 
 ---
 
@@ -137,7 +129,6 @@ python main.py
 ```powershell
 python -m pytest -v
 ```
-*(All 30 tests should pass cleanly!)*
 
 ---
 
@@ -149,15 +140,15 @@ When you open **`http://127.0.0.1:5000/`**:
 2. **Preset Dropdown**: Choose between:
    - *Academic Benchmark*: Canonical 4-task workload.
    - *Edge Capacity Stress Test*: Constrains Edge CPU to trigger Cloud offloading.
-   - *Strict Deadlines*: Demonstrates deadline violations and EDF prioritization.
+   - *Strict Deadlines*: High-load scenario comparing Greedy vs. Exact DP deadline compliance.
    - *DP Verifiable Small*: Compact 5-task instance for optimal verification.
-3. **Algorithm Buttons**: Click any algorithm (Greedy, DP, EDF, Priority, Combined) to simulate that policy.
-4. **"Compare All Algorithms" Button**: Runs all 5 algorithms on the **exact same workload** and renders 4 comparative Chart.js charts:
-   - Total Delay & Makespan (lower is better)
+3. **Algorithm Buttons**: Click **Greedy Heuristic** or **Exact DP (MMKP)** to simulate dynamic offloading over Dijkstra shortest-latency routes.
+4. **"Compare Greedy vs. Exact DP" Button**: Runs both offloading algorithms on the **exact same workload** and renders 4 comparative Chart.js charts:
+   - Total Completion Delay (lower is better)
    - Runtime in milliseconds (Greedy speed vs. DP complexity)
    - Completed Tasks vs. Deadline Misses
    - CPU Utilization by node
-5. **Interactive Network Canvas**: Shows live visual nodes (UAVs, Edge, Cloud) with Dijkstra communication links.
+5. **Interactive Network Canvas**: Shows live visual nodes (UAVs, Edge, Cloud), Dijkstra communication links, and shortest-latency routing paths.
 
 ---
 

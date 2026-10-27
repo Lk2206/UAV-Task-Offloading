@@ -48,37 +48,15 @@ ALGORITHM_THEORY = {
             "Guaranteed optimal allocation reconstructed via backwards pointer tracing."
         )
     },
-    "edf": {
-        "name": "Earliest Deadline First (EDF) Scheduling",
-        "category": "Priority/Deadline Scheduling",
-        "time_complexity": "O(N log N) ordering + O(N * (E + C)) timeline simulation",
-        "space_complexity": "O(N)",
-        "optimality": "Optimal for single-processor uniprocessor preemptive scheduling; heuristic in distributed multi-server offloading",
+    "dijkstra": {
+        "name": "Dijkstra Shortest-Path Routing",
+        "category": "Shortest-Latency Network Routing",
+        "time_complexity": "O((V + E) log V)",
+        "space_complexity": "O(V + E)",
+        "optimality": "Globally optimal shortest-latency routing paths for nonnegative link weights",
         "explanation": (
-            "Tasks are sorted in ascending order of deadline (earliest deadline first). Execution timelines are then simulated "
-            "on computing servers, factoring in queue waiting times, transmission delays, and actual completion times."
-        )
-    },
-    "priority": {
-        "name": "Priority-Based Scheduling",
-        "category": "Priority Scheduling",
-        "time_complexity": "O(N log N) ordering + O(N * (E + C)) timeline simulation",
-        "space_complexity": "O(N)",
-        "optimality": "Heuristic; prioritizes high-criticality tasks over deadline proximity",
-        "explanation": (
-            "Orders tasks by descending priority level (High > Medium > Low), resolving ties by earliest deadline. "
-            "Simulates server queuing timelines to measure actual deadline satisfaction."
-        )
-    },
-    "combined": {
-        "name": "Combined Priority-Deadline Scheduling",
-        "category": "Hybrid DAA Scheduling",
-        "time_complexity": "O(N log N) ordering + O(N * (E + C)) timeline simulation",
-        "space_complexity": "O(N)",
-        "optimality": "Balanced multi-attribute heuristic",
-        "explanation": (
-            "Groups tasks into priority tiers first, then applies Earliest Deadline First (EDF) within each tier. "
-            "Dispatches tasks through server queues to minimize high-priority deadline violations."
+            "Uses a binary min-heap priority queue over the UAV–Edge–Cloud adjacency graph to compute minimum-latency "
+            "routing paths and end-to-end network delays dynamically used by Greedy and Dynamic Programming."
         )
     }
 }
@@ -133,10 +111,10 @@ def get_config():
         },
         "deadline_critical": {
             "name": "Strict Deadlines Scenario",
-            "description": "Short deadlines testing EDF and priority scheduling timeline compliance under queue delays.",
+            "description": "High-load scenario with constrained deadlines comparing Greedy vs. Exact DP offloading compliance.",
             "num_uavs": 4,
             "num_tasks": 10,
-            "num_edge": 2,
+            "num_edge": 1,
             "num_cloud": 1,
             "edge_cpu_capacity": 12.0,
             "cloud_cpu_capacity": 60.0,
@@ -168,10 +146,10 @@ def get_config():
 @app.route("/api/simulate", methods=["POST"])
 def simulate():
     """
-    Executes a single algorithm on requested configuration.
+    Executes a single offloading algorithm on requested configuration.
     JSON payload:
         {
-            "algorithm": "greedy" | "dp" | "edf" | "priority" | "combined",
+            "algorithm": "greedy" | "dp",
             "config": {...},
             "custom_tasks": [...] (optional)
         }
@@ -225,8 +203,10 @@ def simulate():
             "error": "DP_INSTANCE_TOO_LARGE",
             "message": str(ex),
             "algorithm": "Dynamic Programming",
-            "recommendation": "Reduce task count (<= 20) or increase discretization step, or select Greedy/Scheduling."
+            "recommendation": "Reduce task count (<= 25) or increase discretization step, or select Greedy."
         }), 400
+    except ValueError as ex:
+        return jsonify({"error": str(ex)}), 400
     except Exception as ex:
         return jsonify({"error": f"Simulation failure: {str(ex)}"}), 500
 

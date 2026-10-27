@@ -3,23 +3,16 @@ Unified Simulation Engine for UAV Task Offloading
 
 Integrates:
 - Workload generation with configurable deterministic seeds
-- Network topology construction with Dijkstra routing
-- Execution of Greedy, Dynamic Programming, EDF, Priority, and Combined Scheduling
+- Network topology construction with Dijkstra shortest-latency routing
+- Execution of Greedy and Dynamic Programming (MMKP) offloading algorithms
 - Comprehensive metric collection and fair algorithm comparison
 """
 
 import time
 import random
-import copy
 from models import Task, UAV, EdgeServer, CloudServer
 from algorithms.graph import Graph
 from algorithms.greedy import greedy_offloading
-from algorithms.scheduling import (
-    schedule_edf,
-    schedule_priority,
-    schedule_combined,
-    simulate_scheduled_execution
-)
 from algorithms.dynamic_programming import (
     dynamic_programming_offloading,
     DPInstanceTooLargeError,
@@ -226,11 +219,31 @@ class Simulator:
                     "latency": weight
                 })
 
-        return {"nodes": nodes, "edges": edges}
+        dijkstra_routes = []
+        target_nodes = [f"Edge {e.server_id}" for e in self.edge_servers] + [
+            f"Cloud {c.server_id}" for c in self.cloud_servers
+        ]
+        for u in self.uavs:
+            u_node = f"UAV {u.uav_id}"
+            distances, paths = self.network.dijkstra(u_node, return_paths=True)
+            for target in target_nodes:
+                dist = distances.get(target, float("inf"))
+                dijkstra_routes.append({
+                    "source": u_node,
+                    "target": target,
+                    "latency": round(dist, 4) if dist != float("inf") else None,
+                    "path": paths.get(target, [])
+                })
+
+        return {
+            "nodes": nodes,
+            "edges": edges,
+            "dijkstra_routes": dijkstra_routes
+        }
 
     def run_algorithm(self, algorithm_name, custom_tasks=None):
         """
-        Runs a single algorithm on the current or provided tasks.
+        Runs a single offloading algorithm on the current or provided tasks.
         Guarantees isolation of resource states.
         """
         tasks_to_run = [t.clone() for t in (custom_tasks or self.tasks)]
@@ -257,38 +270,11 @@ class Simulator:
                 network=self.network,
                 discretization_step=step
             )
-        elif algo == "edf":
-            ordered = schedule_edf(tasks_to_run)
-            result = simulate_scheduled_execution(
-                ordered,
-                self.uavs,
-                self.edge_servers,
-                self.cloud_servers,
-                policy_name="Earliest Deadline First (EDF)",
-                network=self.network
-            )
-        elif algo == "priority":
-            ordered = schedule_priority(tasks_to_run)
-            result = simulate_scheduled_execution(
-                ordered,
-                self.uavs,
-                self.edge_servers,
-                self.cloud_servers,
-                policy_name="Priority-Based Scheduling",
-                network=self.network
-            )
-        elif algo in ("combined", "combined_scheduling"):
-            ordered = schedule_combined(tasks_to_run)
-            result = simulate_scheduled_execution(
-                ordered,
-                self.uavs,
-                self.edge_servers,
-                self.cloud_servers,
-                policy_name="Combined Priority-Deadline Scheduling",
-                network=self.network
-            )
         else:
-            raise ValueError(f"Unknown algorithm: {algorithm_name}")
+            raise ValueError(
+                f"Unknown algorithm: {algorithm_name}. "
+                f"Supported offloading algorithms: greedy, dp."
+            )
 
         exec_time_ms = round((time.perf_counter() - start_time) * 1000.0, 3)
 
@@ -304,22 +290,14 @@ class Simulator:
 
     def compare_all(self, custom_tasks=None):
         """
-        Executes all supported algorithms against the identical workload and resource state.
+        Executes Greedy and Dynamic Programming against the identical workload and Dijkstra topology.
         Calculates fair performance comparisons.
         """
         tasks_pool = [t.clone() for t in (custom_tasks or self.tasks)]
-        algorithms = [
-            ("Greedy", "greedy"),
-            ("Earliest Deadline First (EDF)", "edf"),
-            ("Priority Scheduling", "priority"),
-            ("Combined Scheduling", "combined")
-        ]
-
         results = {}
 
-        # 1. Run heuristics and scheduling algorithms
-        for display_name, algo_key in algorithms:
-            results[algo_key] = self.run_algorithm(algo_key, tasks_pool)
+        # 1. Run Greedy offloading heuristic
+        results["greedy"] = self.run_algorithm("greedy", tasks_pool)
 
         # 2. Run Dynamic Programming if within tractable limits
         dp_supported = len(tasks_pool) <= MAX_RECOMMENDED_TASKS
