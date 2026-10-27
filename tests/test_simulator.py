@@ -69,3 +69,35 @@ def test_dynamic_allocation_responds_to_capacity_changes():
     locs_tight = [a["location"] for a in res_tight["allocations"]]
     locs_wide = [a["location"] for a in res_wide["allocations"]]
     assert locs_tight != locs_wide
+
+
+def test_default_benchmark_utilizes_edge_server():
+    sim = Simulator()
+    greedy_res = sim.run_algorithm("greedy")
+    dp_res = sim.run_algorithm("dp")
+
+    assert greedy_res["metrics"]["edge_cpu_utilization"] > 0
+    assert dp_res["metrics"]["edge_cpu_utilization"] > 0
+    assert any(a["location"].startswith("Edge") for a in greedy_res["allocations"])
+    assert any(a["location"].startswith("Edge") for a in dp_res["allocations"])
+
+
+def test_multi_edge_dp_allocation():
+    cfg = Simulator.get_default_config()
+    cfg["num_edge"] = 2
+    cfg["edge_cpu_capacity"] = 5.0
+    sim = Simulator(cfg)
+    dp_res = sim.run_algorithm("dp")
+    edge_locs = {a["location"] for a in dp_res["allocations"] if a["location"].startswith("Edge")}
+    assert len(edge_locs) == 2
+
+
+def test_dp_matches_greedy_total_delay_without_rounding_drift():
+    sim = Simulator()
+    comp = sim.compare_all()
+    g = comp["results"]["greedy"]
+    d = comp["results"]["dp"]
+
+    assert [a["location"] for a in g["allocations"]] == [a["location"] for a in d["allocations"]]
+    assert g["metrics"]["total_delay"] == d["metrics"]["total_delay"]
+    assert g["metrics"]["total_energy"] == d["metrics"]["total_energy"]

@@ -117,3 +117,52 @@ def test_compare_endpoint(client):
     assert "results" in data
     assert set(data["results"].keys()) == {"greedy", "dp"}
     assert "dijkstra_routes" in data["network"]
+    assert "uavs" in data
+    assert "edge_servers" in data
+    assert "cloud_servers" in data
+
+
+def test_environment_endpoint_and_custom_uavs(client):
+    payload = {
+        "config": {
+            "num_uavs": 2,
+            "num_tasks": 3,
+            "use_benchmark_workload": False,
+            "custom_uavs": [
+                {"uav_id": 1, "cpu_capacity": 4.5, "battery": 92.0, "bandwidth": 20.0, "max_tasks": 4},
+                {"uav_id": 2, "cpu_capacity": 3.5, "battery": 65.0, "bandwidth": 15.0, "max_tasks": 5}
+            ]
+        }
+    }
+    res = client.post("/api/environment", json=payload)
+    assert res.status_code == 200
+    data = res.get_json()
+    assert len(data["uavs"]) == 2
+    assert data["uavs"][0]["cpu_capacity"] == 4.5
+    assert data["uavs"][0]["battery"] == 92.0
+    assert len(data["workload"]) == 3
+    assert len(data["network"]["dijkstra_routes"]) == 4
+
+
+def test_simulate_with_custom_tasks(client):
+    payload = {
+        "algorithm": "dp",
+        "config": {"num_uavs": 2, "num_tasks": 1, "edge_cpu_capacity": 10.0, "cloud_cpu_capacity": 50.0},
+        "custom_tasks": [
+            {
+                "task_id": 99,
+                "uav_id": 1,
+                "task_type": "Mapping",
+                "size": 120.0,
+                "cpu_required": 2.0,
+                "priority": "High",
+                "deadline": 6.0
+            }
+        ]
+    }
+    res = client.post("/api/simulate", json=payload)
+    assert res.status_code == 200
+    data = res.get_json()
+    assert len(data["allocations"]) == 1
+    assert data["allocations"][0]["task_id"] == 99
+    assert data["allocations"][0]["priority"] == "High"

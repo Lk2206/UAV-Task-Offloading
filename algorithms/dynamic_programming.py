@@ -97,17 +97,18 @@ def dynamic_programming_offloading(
     edge_list = list(edge_servers) if isinstance(edge_servers, (list, tuple)) else [edge_servers]
     cloud_list = list(cloud_servers) if isinstance(cloud_servers, (list, tuple)) else [cloud_servers]
 
-    if len(edge_list) > 1 or len(cloud_list) > 1:
-        # Standard academic benchmark focuses on primary Edge and Cloud nodes
-        pass
-
-    primary_edge = edge_list[0]
-    primary_cloud = cloud_list[0]
-
-    # Map UAV IDs to UAV objects
+    # Map UAV, Edge, and Cloud IDs
     uav_map = {u.uav_id: u for u in uav_list}
     sorted_uav_ids = sorted(uav_map.keys())
     uav_index_map = {uid: idx for idx, uid in enumerate(sorted_uav_ids)}
+
+    edge_map = {e.server_id: e for e in edge_list}
+    sorted_edge_ids = sorted(edge_map.keys())
+    edge_index_map = {eid: idx for idx, eid in enumerate(sorted_edge_ids)}
+
+    cloud_map = {c.server_id: c for c in cloud_list}
+    sorted_cloud_ids = sorted(cloud_map.keys())
+    cloud_index_map = {cid: idx for idx, cid in enumerate(sorted_cloud_ids)}
 
     # Discretization factor
     step = float(discretization_step)
@@ -115,17 +116,18 @@ def dynamic_programming_offloading(
         raise ValueError("discretization_step must be positive.")
 
     # Compute discrete capacity bounds
-    edge_cap_disc = int(math.floor(primary_edge.cpu_capacity / step))
-    cloud_cap_disc = int(math.floor(primary_cloud.cpu_capacity / step))
+    edge_caps_disc = tuple(
+        int(math.floor(edge_map[eid].cpu_capacity / step))
+        for eid in sorted_edge_ids
+    )
+    cloud_caps_disc = tuple(
+        int(math.floor(cloud_map[cid].cpu_capacity / step))
+        for cid in sorted_cloud_ids
+    )
     uav_caps_disc = tuple(
         int(math.floor(uav_map[uid].cpu_capacity / step))
         for uid in sorted_uav_ids
     )
-
-    # Theoretical maximum state space bound
-    theoretical_states = len(tasks) * (edge_cap_disc + 1) * (cloud_cap_disc + 1)
-    for u_cap in uav_caps_disc:
-        theoretical_states *= (u_cap + 1)
 
     if len(tasks) > MAX_RECOMMENDED_TASKS:
         raise DPInstanceTooLargeError(
@@ -155,7 +157,9 @@ def dynamic_programming_offloading(
                     "loc_type": "uav",
                     "loc_id": task.uav_id,
                     "loc_name": f"UAV {task.uav_id}",
+                    "edge_idx": None,
                     "r_edge": 0,
+                    "cloud_idx": None,
                     "r_cloud": 0,
                     "uav_idx": u_idx,
                     "r_uav": r_disc,
@@ -168,9 +172,12 @@ def dynamic_programming_offloading(
                     "path": [uav_node]
                 })
 
-        # Option 2: Edge Server
-        if primary_edge.max_tasks >= 1 and task.cpu_required <= primary_edge.cpu_capacity:
-            edge_node = f"Edge {primary_edge.server_id}"
+        # Option 2: Edge Servers
+        for eid in sorted_edge_ids:
+            edge = edge_map[eid]
+            if edge.max_tasks < 1 or task.cpu_required > edge.cpu_capacity:
+                continue
+            edge_node = f"Edge {edge.server_id}"
             edge_latency = 0.0
             edge_path = [uav_node, edge_node]
             if network is not None:
@@ -178,13 +185,15 @@ def dynamic_programming_offloading(
                 edge_latency = dist if dist != float("inf") else 0.0
                 edge_path = p if p else edge_path
 
-            e_cost = calculate_edge_cost(task, primary_edge, network_latency=edge_latency)
+            e_cost = calculate_edge_cost(task, edge, network_latency=edge_latency)
             if e_cost["total_delay"] != float("inf"):
                 opts.append({
                     "loc_type": "edge",
-                    "loc_id": primary_edge.server_id,
-                    "loc_name": f"Edge {primary_edge.server_id}",
+                    "loc_id": edge.server_id,
+                    "loc_name": edge_node,
+                    "edge_idx": edge_index_map[eid],
                     "r_edge": r_disc,
+                    "cloud_idx": None,
                     "r_cloud": 0,
                     "uav_idx": None,
                     "r_uav": 0,
@@ -197,9 +206,12 @@ def dynamic_programming_offloading(
                     "path": edge_path
                 })
 
-        # Option 3: Cloud Server
-        if primary_cloud.max_tasks >= 1 and task.cpu_required <= primary_cloud.cpu_capacity:
-            cloud_node = f"Cloud {primary_cloud.server_id}"
+        # Option 3: Cloud Servers
+        for cid in sorted_cloud_ids:
+            cloud = cloud_map[cid]
+            if cloud.max_tasks < 1 or task.cpu_required > cloud.cpu_capacity:
+                continue
+            cloud_node = f"Cloud {cloud.server_id}"
             cloud_latency = 0.0
             cloud_path = [uav_node, cloud_node]
             if network is not None:
@@ -207,13 +219,15 @@ def dynamic_programming_offloading(
                 cloud_latency = dist if dist != float("inf") else 0.0
                 cloud_path = p if p else cloud_path
 
-            c_cost = calculate_cloud_cost(task, primary_cloud, network_latency=cloud_latency)
+            c_cost = calculate_cloud_cost(task, cloud, network_latency=cloud_latency)
             if c_cost["total_delay"] != float("inf"):
                 opts.append({
                     "loc_type": "cloud",
-                    "loc_id": primary_cloud.server_id,
-                    "loc_name": f"Cloud {primary_cloud.server_id}",
+                    "loc_id": cloud.server_id,
+                    "loc_name": cloud_node,
+                    "edge_idx": None,
                     "r_edge": 0,
+                    "cloud_idx": cloud_index_map[cid],
                     "r_cloud": r_disc,
                     "uav_idx": None,
                     "r_uav": 0,
@@ -231,7 +245,9 @@ def dynamic_programming_offloading(
             "loc_type": "unallocated",
             "loc_id": None,
             "loc_name": "Not Allocated",
+            "edge_idx": None,
             "r_edge": 0,
+            "cloud_idx": None,
             "r_cloud": 0,
             "uav_idx": None,
             "r_uav": 0,
@@ -246,9 +262,11 @@ def dynamic_programming_offloading(
 
         task_options.append(opts)
 
-    # Initial state: 0 tasks, 0 edge used, 0 cloud used, (0, ..., 0) uav used
+    # Initial state: 0 edge used, 0 cloud used, 0 uav used
+    initial_edge_state = tuple(0 for _ in sorted_edge_ids)
+    initial_cloud_state = tuple(0 for _ in sorted_cloud_ids)
     initial_uav_state = tuple(0 for _ in sorted_uav_ids)
-    initial_state = (0, 0, initial_uav_state)  # (edge_used, cloud_used, uav_used_tuple)
+    initial_state = (initial_edge_state, initial_cloud_state, initial_uav_state)
 
     # dp_table maps state -> (min_total_cost, parent_state, choice_dict)
     current_dp = {initial_state: (0.0, None, None)}
@@ -261,12 +279,29 @@ def dynamic_programming_offloading(
             e_used, c_used, u_used = state
 
             for opt in task_options[t_idx]:
-                new_e = e_used + opt["r_edge"]
-                new_c = c_used + opt["r_cloud"]
+                # Check edge capacity
+                if opt["edge_idx"] is not None:
+                    e_idx = opt["edge_idx"]
+                    new_e_val = e_used[e_idx] + opt["r_edge"]
+                    if new_e_val > edge_caps_disc[e_idx]:
+                        continue
+                    new_e = list(e_used)
+                    new_e[e_idx] = new_e_val
+                    new_e = tuple(new_e)
+                else:
+                    new_e = e_used
 
-                # Check edge and cloud capacities
-                if new_e > edge_cap_disc or new_c > cloud_cap_disc:
-                    continue
+                # Check cloud capacity
+                if opt["cloud_idx"] is not None:
+                    c_idx = opt["cloud_idx"]
+                    new_c_val = c_used[c_idx] + opt["r_cloud"]
+                    if new_c_val > cloud_caps_disc[c_idx]:
+                        continue
+                    new_c = list(c_used)
+                    new_c[c_idx] = new_c_val
+                    new_c = tuple(new_c)
+                else:
+                    new_c = c_used
 
                 # Check UAV capacity
                 if opt["uav_idx"] is not None:
@@ -305,6 +340,8 @@ def dynamic_programming_offloading(
 
     # Reconstruct allocation decisions
     reversed_allocations = []
+    total_delay = 0.0
+    total_energy = 0.0
     curr_state = best_final_state
     for t_idx in range(len(tasks) - 1, -1, -1):
         cost_so_far, prev_state, choice = history[t_idx][curr_state]
@@ -313,6 +350,10 @@ def dynamic_programming_offloading(
         is_allocated = choice["loc_type"] != "unallocated"
         delay_val = choice["total_delay"] if is_allocated else float("inf")
         is_deadline_met = (delay_val <= task.deadline) if is_allocated else False
+
+        if is_allocated:
+            total_delay += delay_val
+            total_energy += choice["energy"]
 
         reversed_allocations.append({
             "task_id": task.task_id,
@@ -336,8 +377,6 @@ def dynamic_programming_offloading(
     # Calculate metrics
     completed_tasks = [a for a in allocations if a["location"] != "Not Allocated"]
     unallocated_count = len(allocations) - len(completed_tasks)
-    total_delay = sum(a["delay"] for a in completed_tasks)
-    total_energy = sum(a["uav_energy"] for a in completed_tasks)
     deadline_misses = sum(1 for a in completed_tasks if a["status"] == "Missed Deadline")
 
     edge_used_cpu = sum(
@@ -353,8 +392,10 @@ def dynamic_programming_offloading(
         if a["location"].startswith("UAV")
     )
 
-    edge_util = (edge_used_cpu / primary_edge.cpu_capacity * 100.0) if primary_edge.cpu_capacity > 0 else 0.0
-    cloud_util = (cloud_used_cpu / primary_cloud.cpu_capacity * 100.0) if primary_cloud.cpu_capacity > 0 else 0.0
+    edge_total_cap = sum(e.cpu_capacity for e in edge_list)
+    cloud_total_cap = sum(c.cpu_capacity for c in cloud_list)
+    edge_util = (edge_used_cpu / edge_total_cap * 100.0) if edge_total_cap > 0 else 0.0
+    cloud_util = (cloud_used_cpu / cloud_total_cap * 100.0) if cloud_total_cap > 0 else 0.0
     uav_total_cap = sum(u.cpu_capacity for u in uav_list)
     uav_util = (uav_used_cpu / uav_total_cap * 100.0) if uav_total_cap > 0 else 0.0
 

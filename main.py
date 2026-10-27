@@ -48,14 +48,14 @@ edge1 = EdgeServer(
     server_id=1,
     cpu_capacity=10,
     max_tasks=8,
-    bandwidth=100
+    bandwidth=300
 )
 
 cloud1 = CloudServer(
     server_id=1,
     cpu_capacity=50,
     max_tasks=20,
-    bandwidth=1000
+    bandwidth=80
 )
 
 

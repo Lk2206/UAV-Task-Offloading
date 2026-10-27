@@ -3,233 +3,617 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Optimal UAV Task Offloading in Edge-Cloud Computing</title>
+  <title>UAV Task Offloading Optimizer — Edge–Cloud Control Suite</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/css/style.css">
-  <!-- Chart.js from CDN -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 </head>
 <body>
+  <div class="app-shell">
 
-  <!-- Top Navigation Header -->
-  <header class="app-header">
-    <div class="header-container">
-      <div class="logo-group">
-        <div class="logo-icon">🛸</div>
-        <div>
-          <h1 class="app-title">UAV Task Offloading Optimizer</h1>
-          <p class="app-subtitle">Edge–Cloud Simulation & Optimization System</p>
-        </div>
-      </div>
-      <div class="header-actions">
-        <button id="btnHealth" class="btn btn-outline-sm" title="Check API Status">Backend: <span id="healthStatus" class="status-indicator online">Online</span></button>
-      </div>
-    </div>
-  </header>
+    <!-- Mobile Backdrop -->
+    <div id="sidebarBackdrop" class="sidebar-backdrop hidden"></div>
 
-  <main class="main-layout">
-    
-    <!-- Top KPI Overview Cards -->
-    <section class="overview-grid">
-      <div class="stat-card">
-        <div class="stat-icon uav-bg">🚁</div>
-        <div class="stat-data">
-          <div class="stat-value" id="statUAVCount">3</div>
-          <div class="stat-label">Originating UAVs</div>
+    <!-- Sidebar Navigation -->
+    <aside id="appSidebar" class="sidebar" aria-label="Primary Navigation">
+      <div class="sidebar-brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2L2 7l10 5 10-5-10-5z"></path>
+            <path d="M2 17l10 5 10-5"></path>
+            <path d="M2 12l10 5 10-5"></path>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-title">UAV Task Offloading Optimizer</div>
+          <div class="brand-subtitle">Edge–Cloud Control Suite</div>
         </div>
       </div>
-      <div class="stat-card">
-        <div class="stat-icon task-bg">⚡</div>
-        <div class="stat-data">
-          <div class="stat-value" id="statTaskCount">4</div>
-          <div class="stat-label">Active Tasks</div>
-        </div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-icon edge-bg">🏢</div>
-        <div class="stat-data">
-          <div class="stat-value" id="statEdgeCount">1</div>
-          <div class="stat-label">Edge Servers</div>
-        </div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-icon cloud-bg">☁️</div>
-        <div class="stat-data">
-          <div class="stat-value" id="statCloudCount">1</div>
-          <div class="stat-label">Cloud Data Centers</div>
-        </div>
-      </div>
-    </section>
 
-    <!-- Global Error & Notice Banner -->
-    <div id="alertBanner" class="alert-banner hidden">
-      <div class="alert-content">
-        <span id="alertIcon" class="alert-icon">⚠️</span>
-        <span id="alertMessage">Notification</span>
-      </div>
-      <button id="alertClose" class="alert-close">&times;</button>
-    </div>
+      <div class="sidebar-section-label">Navigation</div>
+      <nav class="sidebar-nav">
+        <button type="button" class="nav-item active" data-view="overview">
+          <span class="nav-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
+          </span>
+          <span class="nav-label">Overview Dashboard</span>
+        </button>
 
-    <!-- Main 2-Column Working Area -->
-    <div class="dashboard-grid">
-      
-      <!-- Left Column: Controls & Topology -->
-      <aside class="dashboard-sidebar">
-        
-        <!-- Simulation Parameters Card -->
-        <div class="card config-card">
-          <div class="card-header">
-            <h2>Simulation Setup</h2>
-            <select id="presetSelect" class="form-select select-sm" aria-label="Select Scenario Preset">
-              <option value="benchmark" selected>Preset: Academic Benchmark</option>
+        <button type="button" class="nav-item" data-view="infrastructure">
+          <span class="nav-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="8" rx="2"></rect><rect x="2" y="14" width="20" height="8" rx="2"></rect><line x1="6" y1="6" x2="6.01" y2="6"></line><line x1="6" y1="18" x2="6.01" y2="18"></line></svg>
+          </span>
+          <span class="nav-label">UAV &amp; Infrastructure</span>
+        </button>
+
+        <button type="button" class="nav-item" data-view="tasks">
+          <span class="nav-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"></path><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
+          </span>
+          <span class="nav-label">Task Management</span>
+        </button>
+
+        <button type="button" class="nav-item" data-view="execution">
+          <span class="nav-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+          </span>
+          <span class="nav-label">Algorithm Execution</span>
+        </button>
+
+        <button type="button" class="nav-item" data-view="comparison">
+          <span class="nav-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
+          </span>
+          <span class="nav-label">Performance Comparison</span>
+        </button>
+
+        <button type="button" class="nav-item" data-view="network">
+          <span class="nav-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
+          </span>
+          <span class="nav-label">Network Visualization</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="sidebar-telemetry">
+          <div class="telemetry-row">
+            <span class="telemetry-key">Active Fleet</span>
+            <span class="telemetry-val" id="sidebarFleetSummary">3 UAVs • 4 Tasks</span>
+          </div>
+          <div class="telemetry-row">
+            <span class="telemetry-key">Routing Engine</span>
+            <span class="telemetry-val text-cyan">Dijkstra Min-Heap</span>
+          </div>
+        </div>
+        <button type="button" id="btnHealth" class="health-pill" title="Check Flask Backend Status">
+          <span class="status-dot online" id="healthDot"></span>
+          <span>API: <strong id="healthStatus">Online</strong></span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Workspace Area -->
+    <div class="workspace">
+
+      <!-- Top Context Header -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" id="btnMenuToggle" class="btn-icon-only" aria-label="Toggle navigation menu">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+          </button>
+          <div>
+            <h1 id="pageTitle" class="page-title">Overview Dashboard</h1>
+            <p id="pageSubtitle" class="page-subtitle">Real-time fleet telemetry, server status, and resource utilization</p>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <div class="preset-control">
+            <label for="presetSelect" class="sr-only">Scenario Preset</label>
+            <select id="presetSelect" class="form-select select-compact" aria-label="Select Scenario Preset">
+              <option value="benchmark" selected>Preset: Default Benchmark</option>
               <option value="edge_congestion">Preset: Edge Congestion</option>
               <option value="deadline_critical">Preset: Strict Deadlines</option>
-              <option value="dp_optimal_verification">Preset: DP Verifiable Small</option>
+              <option value="dp_optimal_verification">Preset: Small DP Instance</option>
             </select>
           </div>
-
-          <form id="configForm" class="config-form">
-            <div class="form-row">
-              <div class="form-group">
-                <label for="inputNumUAVs">UAVs Count</label>
-                <input type="number" id="inputNumUAVs" min="1" max="8" value="3" class="form-input">
-              </div>
-              <div class="form-group">
-                <label for="inputNumTasks">Tasks Count</label>
-                <input type="number" id="inputNumTasks" min="1" max="40" value="4" class="form-input">
-              </div>
-            </div>
-
-            <div class="form-row">
-              <div class="form-group">
-                <label for="inputEdgeCpu">Edge CPU (GC/s)</label>
-                <input type="number" id="inputEdgeCpu" step="0.5" min="2" max="50" value="10.0" class="form-input">
-              </div>
-              <div class="form-group">
-                <label for="inputCloudCpu">Cloud CPU (GC/s)</label>
-                <input type="number" id="inputCloudCpu" step="5" min="10" max="200" value="50.0" class="form-input">
-              </div>
-            </div>
-
-            <div class="form-row">
-              <div class="form-group">
-                <label for="inputSeed">Random Seed</label>
-                <input type="number" id="inputSeed" value="42" class="form-input">
-              </div>
-              <div class="form-group">
-                <label for="inputDPStep">DP Discretization Δ</label>
-                <input type="number" id="inputDPStep" step="0.1" min="0.2" max="5" value="1.0" class="form-input">
-              </div>
-            </div>
-
-            <div class="form-check-group">
-              <label class="checkbox-label">
-                <input type="checkbox" id="checkBenchmarkWorkload" checked>
-                Use Canonical Benchmark Workload
-              </label>
-            </div>
-
-            <div class="form-buttons">
-              <button type="button" id="btnUpdateWorkload" class="btn btn-secondary">Regenerate Workload</button>
-            </div>
-          </form>
+          <span id="workloadModeBadge" class="badge badge-info">Benchmark</span>
+          <span id="resultsSyncBadge" class="badge badge-success">Synced</span>
         </div>
+      </header>
 
-        <!-- Algorithm Control Panel Card -->
-        <div class="card action-card">
-          <div class="card-header">
-            <h2>Algorithm Execution</h2>
-          </div>
-          <p class="section-desc">Run an offloading optimizer or compare Greedy vs. Exact DP over Dijkstra shortest-latency routes:</p>
-          
-          <div class="algo-button-grid">
-            <button id="btnRunGreedy" class="btn btn-algo" data-algo="greedy">
-              <span class="algo-name">Greedy Heuristic</span>
-              <span class="algo-complexity">O(N·(E+C))</span>
-            </button>
-            <button id="btnRunDP" class="btn btn-algo btn-algo-dp" data-algo="dp">
-              <span class="algo-name">Exact DP (MMKP)</span>
-              <span class="algo-complexity">Optimal • Pseudo-poly</span>
-            </button>
-          </div>
-
-          <div class="compare-action">
-            <button id="btnCompareAll" class="btn btn-primary btn-compare">
-              ⚡ Compare Greedy vs. Exact DP
-            </button>
-          </div>
+      <!-- Global Alert Banner -->
+      <div id="alertBanner" class="alert-banner hidden" role="alert">
+        <div class="alert-content">
+          <span id="alertIcon" class="alert-icon">⚠️</span>
+          <span id="alertMessage">Notification</span>
         </div>
+        <button type="button" id="alertClose" class="alert-close" aria-label="Dismiss notification">&times;</button>
+      </div>
 
-        <!-- Simulated Network Topology Card -->
-        <div class="card network-card">
-          <div class="card-header">
-            <h2>Network Topology & Dijkstra Routes</h2>
-            <span class="badge badge-info">O((V+E) log V)</span>
-          </div>
-          <div class="canvas-container">
-            <canvas id="networkCanvas" width="480" height="260"></canvas>
-          </div>
-          <div class="network-legend">
-            <span><span class="dot dot-uav"></span> UAV Nodes</span>
-            <span><span class="dot dot-edge"></span> Edge Server</span>
-            <span><span class="dot dot-cloud"></span> Cloud Data Center</span>
-          </div>
-          <div id="dijkstraRoutesList" class="dijkstra-routes"></div>
-        </div>
+      <!-- Page Views Container -->
+      <main class="view-container">
 
-      </aside>
+        <!-- ============================================================== -->
+        <!-- VIEW 1: OVERVIEW DASHBOARD                                     -->
+        <!-- ============================================================== -->
+        <section id="view-overview" class="page-view active" aria-labelledby="pageTitle">
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-header">
+                <span class="kpi-label">Active UAV Fleet</span>
+                <span class="kpi-tag tag-cyan">Tier 1</span>
+              </div>
+              <div class="kpi-value" id="ovUavCount">3</div>
+              <div class="kpi-meta" id="ovUavMeta">Total CPU: -- GC/s • Avg Bat: --%</div>
+            </div>
 
-      <!-- Right Column: Results, Tables & Charts -->
-      <section class="dashboard-content">
+            <div class="kpi-card">
+              <div class="kpi-header">
+                <span class="kpi-label">Workload Tasks</span>
+                <span class="kpi-tag tag-amber">Queue</span>
+              </div>
+              <div class="kpi-value" id="ovTaskCount">4</div>
+              <div class="kpi-meta" id="ovTaskMeta">High: -- • Med: -- • Low: --</div>
+            </div>
 
-        <!-- Active Run Results Summary Card -->
-        <div class="card results-card">
-          <div class="card-header">
-            <div>
-              <span class="results-subheading">Active Algorithm Evaluation:</span>
-              <h2 id="activeAlgorithmTitle">Greedy Heuristic</h2>
+            <div class="kpi-card">
+              <div class="kpi-header">
+                <span class="kpi-label">Edge &amp; Cloud Servers</span>
+                <span class="kpi-tag tag-emerald">Tier 2–3</span>
+              </div>
+              <div class="kpi-value" id="ovServerCount">1E / 1C</div>
+              <div class="kpi-meta" id="ovServerMeta">Edge: -- GC/s • Cloud: -- GC/s</div>
             </div>
-            <div id="optimalityBadge" class="badge badge-warning">Local Optimum</div>
-          </div>
 
-          <!-- Dynamic Key Metrics Row -->
-          <div class="metrics-grid">
-            <div class="metric-box">
-              <div class="metric-label">Total Completion Delay</div>
-              <div class="metric-value text-accent" id="metricTotalDelay">-- s</div>
-              <div class="metric-sub" id="metricMeanDelay">Mean: -- s</div>
-            </div>
-            <div class="metric-box">
-              <div class="metric-label">Tasks Completed / Unallocated</div>
-              <div class="metric-value" id="metricTasksSummary">-- / --</div>
-              <div class="metric-sub" id="metricOnTime">On-Time: --</div>
-            </div>
-            <div class="metric-box">
-              <div class="metric-label">Deadline Violations</div>
-              <div class="metric-value text-danger" id="metricDeadlineMisses">--</div>
-              <div class="metric-sub" id="metricOnTimeRate">On-Time Rate: --%</div>
-            </div>
-            <div class="metric-box">
-              <div class="metric-label">Server CPU Utilization</div>
-              <div class="metric-value text-info" id="metricServerUtil">E: --% | C: --%</div>
-              <div class="metric-sub" id="metricUavUtil">UAV CPU: --%</div>
-            </div>
-            <div class="metric-box">
-              <div class="metric-label">Algorithm Runtime</div>
-              <div class="metric-value text-success" id="metricExecTime">-- ms</div>
-              <div class="metric-sub" id="metricStates">DP States: --</div>
-            </div>
-            <div class="metric-box">
-              <div class="metric-label">UAV Energy Consumed</div>
-              <div class="metric-value text-warning" id="metricEnergy">-- J</div>
-              <div class="metric-sub">Compute + Tx RF</div>
+            <div class="kpi-card">
+              <div class="kpi-header">
+                <span class="kpi-label">Latest Offloading Run</span>
+                <span class="kpi-tag tag-indigo" id="ovActiveAlgoBadge">Greedy</span>
+              </div>
+              <div class="kpi-value text-cyan" id="ovTotalDelay">-- s</div>
+              <div class="kpi-meta" id="ovRunMeta">On-Time: -- / -- • Energy: -- J</div>
             </div>
           </div>
 
-          <!-- Task Allocation Table -->
-          <div class="table-section">
+          <div class="two-col-grid">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>Resource Utilization</h2>
+                  <p class="card-sub">Live CPU utilization and SLA compliance from latest execution</p>
+                </div>
+                <span class="badge badge-neutral" id="ovUtilSource">Greedy</span>
+              </div>
+              <div class="utilization-stack">
+                <div class="util-item">
+                  <div class="util-label-row">
+                    <span>Edge Server CPU Utilization</span>
+                    <span class="mono" id="ovEdgeUtilPct">0%</span>
+                  </div>
+                  <div class="progress-track">
+                    <div class="progress-fill fill-emerald" id="ovEdgeUtilBar" style="width: 0%"></div>
+                  </div>
+                </div>
+                <div class="util-item">
+                  <div class="util-label-row">
+                    <span>Cloud Server CPU Utilization</span>
+                    <span class="mono" id="ovCloudUtilPct">0%</span>
+                  </div>
+                  <div class="progress-track">
+                    <div class="progress-fill fill-indigo" id="ovCloudUtilBar" style="width: 0%"></div>
+                  </div>
+                </div>
+                <div class="util-item">
+                  <div class="util-label-row">
+                    <span>UAV Onboard CPU Utilization</span>
+                    <span class="mono" id="ovUavUtilPct">0%</span>
+                  </div>
+                  <div class="progress-track">
+                    <div class="progress-fill fill-cyan" id="ovUavUtilBar" style="width: 0%"></div>
+                  </div>
+                </div>
+                <div class="util-item">
+                  <div class="util-label-row">
+                    <span>Deadline Compliance Rate</span>
+                    <span class="mono" id="ovSlaPct">0%</span>
+                  </div>
+                  <div class="progress-track">
+                    <div class="progress-fill fill-blue" id="ovSlaBar" style="width: 0%"></div>
+                  </div>
+                </div>
+              </div>
+              <div class="card-actions-row">
+                <button type="button" class="btn btn-secondary btn-sm" data-goto="execution">Open Algorithm Execution</button>
+                <button type="button" class="btn btn-primary btn-sm" data-goto="comparison">Compare Greedy vs. DP</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>Compute Node Status</h2>
+                  <p class="card-sub">Allocated workload and capacity across UAV, Edge, and Cloud nodes</p>
+                </div>
+                <span class="badge badge-success" id="ovServerStatusBadge">Healthy</span>
+              </div>
+              <div class="table-responsive">
+                <table class="data-table table-compact">
+                  <thead>
+                    <tr>
+                      <th>Node</th>
+                      <th>Tier</th>
+                      <th>Capacity</th>
+                      <th>Allocated</th>
+                      <th>Tasks</th>
+                    </tr>
+                  </thead>
+                  <tbody id="ovNodeStatusBody">
+                    <tr><td colspan="5" class="empty-state">Loading infrastructure telemetry...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2>Active Task Allocation Snapshot</h2>
+                <p class="card-sub">Current task metadata and latest dynamic offloading assignment</p>
+              </div>
+              <button type="button" class="btn btn-outline-sm" data-goto="tasks">Manage Tasks</button>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table table-compact">
+                <thead>
+                  <tr>
+                    <th>Task</th>
+                    <th>Origin</th>
+                    <th>Type</th>
+                    <th>Priority</th>
+                    <th>Deadline</th>
+                    <th>Assigned Node</th>
+                    <th>Response Time</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="ovTaskSnapshotBody">
+                  <tr><td colspan="8" class="empty-state">Waiting for initial simulation...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============================================================== -->
+        <!-- VIEW 2: UAV & INFRASTRUCTURE                                   -->
+        <!-- ============================================================== -->
+        <section id="view-infrastructure" class="page-view">
+          <div class="two-col-grid">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>Infrastructure Parameters</h2>
+                  <p class="card-sub">Configure fleet scale, Edge MEC, and Cloud Data Center capacities</p>
+                </div>
+              </div>
+              <form id="infraForm" class="form-grid">
+                <div class="form-row-3">
+                  <div class="form-group">
+                    <label for="inputNumUAVs">UAVs Count</label>
+                    <input type="number" id="inputNumUAVs" min="1" max="10" value="3" class="form-input">
+                  </div>
+                  <div class="form-group">
+                    <label for="inputNumEdge">Edge Servers</label>
+                    <input type="number" id="inputNumEdge" min="1" max="5" value="1" class="form-input">
+                  </div>
+                  <div class="form-group">
+                    <label for="inputNumCloud">Cloud Servers</label>
+                    <input type="number" id="inputNumCloud" min="1" max="3" value="1" class="form-input">
+                  </div>
+                </div>
+
+                <div class="form-row-3">
+                  <div class="form-group">
+                    <label for="inputEdgeCpu">Edge CPU (GC/s)</label>
+                    <input type="number" id="inputEdgeCpu" step="0.5" min="1" max="100" value="10.0" class="form-input">
+                  </div>
+                  <div class="form-group">
+                    <label for="inputEdgeBw">Edge Bandwidth (Mbps)</label>
+                    <input type="number" id="inputEdgeBw" step="10" min="10" max="5000" value="300" class="form-input">
+                  </div>
+                  <div class="form-group">
+                    <label for="inputEdgeMaxTasks">Edge Max Slots</label>
+                    <input type="number" id="inputEdgeMaxTasks" min="1" max="50" value="8" class="form-input">
+                  </div>
+                </div>
+
+                <div class="form-row-3">
+                  <div class="form-group">
+                    <label for="inputCloudCpu">Cloud CPU (GC/s)</label>
+                    <input type="number" id="inputCloudCpu" step="5" min="5" max="500" value="50.0" class="form-input">
+                  </div>
+                  <div class="form-group">
+                    <label for="inputCloudBw">Cloud Bandwidth (Mbps)</label>
+                    <input type="number" id="inputCloudBw" step="10" min="10" max="10000" value="80" class="form-input">
+                  </div>
+                  <div class="form-group">
+                    <label for="inputCloudMaxTasks">Cloud Max Slots</label>
+                    <input type="number" id="inputCloudMaxTasks" min="1" max="100" value="20" class="form-input">
+                  </div>
+                </div>
+
+                <div class="form-actions">
+                  <button type="submit" class="btn btn-primary">Apply Infrastructure Config</button>
+                  <button type="button" id="btnResetInfra" class="btn btn-secondary">Reset Defaults</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>Edge &amp; Cloud Servers</h2>
+                  <p class="card-sub">Active server instances and network link latencies</p>
+                </div>
+              </div>
+              <div class="table-responsive mb-md">
+                <table class="data-table table-compact">
+                  <thead>
+                    <tr>
+                      <th>Server</th>
+                      <th>Tier</th>
+                      <th>CPU (GC/s)</th>
+                      <th>Bandwidth</th>
+                      <th>Max Tasks</th>
+                    </tr>
+                  </thead>
+                  <tbody id="infraServersBody">
+                    <tr><td colspan="5" class="empty-state">No servers loaded.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <h3 class="sub-heading">Network Link Latencies</h3>
+              <div class="table-responsive">
+                <table class="data-table table-compact">
+                  <thead>
+                    <tr>
+                      <th>Source Node</th>
+                      <th>Target Node</th>
+                      <th>Link Latency</th>
+                    </tr>
+                  </thead>
+                  <tbody id="infraLinksBody">
+                    <tr><td colspan="3" class="empty-state">No links loaded.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2>UAV Fleet Configuration</h2>
+                <p class="card-sub">Customize per-UAV CPU capacity, battery reserve, uplink bandwidth, and task slots</p>
+              </div>
+              <button type="button" id="btnApplyUavOverrides" class="btn btn-primary btn-sm">Save UAV Fleet Changes</button>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table" id="uavConfigTable">
+                <thead>
+                  <tr>
+                    <th>UAV ID</th>
+                    <th>CPU Capacity (GC/s)</th>
+                    <th>Battery (%)</th>
+                    <th>Uplink Bandwidth (Mbps)</th>
+                    <th>Max Task Slots</th>
+                  </tr>
+                </thead>
+                <tbody id="infraUavsBody">
+                  <tr><td colspan="5" class="empty-state">Loading UAV fleet...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============================================================== -->
+        <!-- VIEW 3: TASK MANAGEMENT                                        -->
+        <!-- ============================================================== -->
+        <section id="view-tasks" class="page-view">
+          <div class="two-col-grid">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>Workload Generator</h2>
+                  <p class="card-sub">Generate deterministic synthetic workloads or load the benchmark</p>
+                </div>
+              </div>
+              <form id="generatorForm" class="form-grid">
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="inputNumTasks">Tasks Count</label>
+                    <input type="number" id="inputNumTasks" min="1" max="50" value="4" class="form-input">
+                  </div>
+                  <div class="form-group">
+                    <label for="inputSeed">Random Seed</label>
+                    <input type="number" id="inputSeed" value="42" class="form-input">
+                  </div>
+                </div>
+                <label class="checkbox-label">
+                  <input type="checkbox" id="checkBenchmarkWorkload" checked>
+                  Use Default 4-Task Workload (requires 3 UAVs, 4 Tasks)
+                </label>
+                <div class="form-actions">
+                  <button type="button" id="btnGenerateWorkload" class="btn btn-primary">Generate Tasks</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 id="taskEditorTitle">Add Custom Task</h2>
+                  <p class="card-sub">Add a new task or edit an existing task's parameters, priority, and deadline</p>
+                </div>
+              </div>
+              <form id="taskEditorForm" class="form-grid">
+                <input type="hidden" id="editTaskId" value="">
+                <div class="form-row-3">
+                  <div class="form-group">
+                    <label for="taskOriginUav">Origin UAV</label>
+                    <select id="taskOriginUav" class="form-select"></select>
+                  </div>
+                  <div class="form-group">
+                    <label for="taskTypeInput">Task Type</label>
+                    <select id="taskTypeInput" class="form-select">
+                      <option value="Image Processing">Image Processing</option>
+                      <option value="Object Detection">Object Detection</option>
+                      <option value="Mapping">Mapping</option>
+                      <option value="Surveillance">Surveillance</option>
+                      <option value="Video Analytics">Video Analytics</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label for="taskPriorityInput">Priority (Metadata)</label>
+                    <select id="taskPriorityInput" class="form-select">
+                      <option value="High">High</option>
+                      <option value="Medium" selected>Medium</option>
+                      <option value="Low">Low</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="form-row-3">
+                  <div class="form-group">
+                    <label for="taskSizeInput">Data Size (MB)</label>
+                    <input type="number" id="taskSizeInput" step="10" min="1" max="5000" value="300" class="form-input">
+                  </div>
+                  <div class="form-group">
+                    <label for="taskCpuInput">CPU Required (GC)</label>
+                    <input type="number" id="taskCpuInput" step="0.5" min="0.5" max="50" value="3.0" class="form-input">
+                  </div>
+                  <div class="form-group">
+                    <label for="taskDeadlineInput">Deadline (s)</label>
+                    <input type="number" id="taskDeadlineInput" step="0.5" min="0.5" max="120" value="6.0" class="form-input">
+                  </div>
+                </div>
+                <div class="form-actions">
+                  <button type="submit" id="btnSaveTask" class="btn btn-primary">Add Task to Workload</button>
+                  <button type="button" id="btnCancelTaskEdit" class="btn btn-secondary hidden">Cancel Edit</button>
+                </div>
+              </form>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2>Active Task Queue</h2>
+                <p class="card-sub">Priorities and deadlines are preserved as metadata for evaluation against Greedy and DP</p>
+              </div>
+              <span id="taskManagerCountBadge" class="badge badge-info">0 Tasks</span>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Task ID</th>
+                    <th>Origin UAV</th>
+                    <th>Task Type</th>
+                    <th>Size (MB)</th>
+                    <th>CPU (GC)</th>
+                    <th>Priority</th>
+                    <th>Deadline (s)</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="taskManagerBody">
+                  <tr><td colspan="8" class="empty-state">No tasks in workload.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============================================================== -->
+        <!-- VIEW 4: ALGORITHM EXECUTION                                    -->
+        <!-- ============================================================== -->
+        <section id="view-execution" class="page-view">
+          <div class="two-col-grid">
+            <div class="card algo-panel">
+              <div class="card-header">
+                <div>
+                  <h2>Greedy Offloading</h2>
+                </div>
+              </div>
+              <div class="algo-actions-footer">
+                <button type="button" id="btnRunGreedy" class="btn btn-primary" data-algo="greedy">Execute Greedy Offloading</button>
+              </div>
+            </div>
+
+            <div class="card algo-panel algo-panel-dp">
+              <div class="card-header">
+                <div>
+                  <h2>Dynamic Programming</h2>
+                </div>
+              </div>
+              <div class="dp-controls-row">
+                <div class="form-group inline-step-input">
+                  <label for="inputDPStep">Discretization Δ (GC)</label>
+                  <input type="number" id="inputDPStep" step="0.1" min="0.1" max="5" value="1.0" class="form-input">
+                </div>
+                <button type="button" id="btnRunDP" class="btn btn-indigo" data-algo="dp">Execute Dynamic Programming</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <span class="results-subheading">Active Execution Results</span>
+                <h2 id="activeAlgorithmTitle">Greedy</h2>
+              </div>
+              <span id="optimalityBadge" class="badge badge-info">Active</span>
+            </div>
+
+            <div class="metrics-grid">
+              <div class="metric-box">
+                <div class="metric-label">Total Completion Delay</div>
+                <div class="metric-value text-cyan" id="metricTotalDelay">-- s</div>
+                <div class="metric-sub" id="metricMeanDelay">Mean: -- s</div>
+              </div>
+              <div class="metric-box">
+                <div class="metric-label">Executed / Dropped</div>
+                <div class="metric-value" id="metricTasksSummary">-- / --</div>
+                <div class="metric-sub" id="metricOnTime">Total Tasks: --</div>
+              </div>
+              <div class="metric-box">
+                <div class="metric-label">On-Time / Missed</div>
+                <div class="metric-value" id="metricDeadlineMisses">-- / --</div>
+                <div class="metric-sub" id="metricOnTimeRate">On-Time Rate: --%</div>
+              </div>
+              <div class="metric-box">
+                <div class="metric-label">Server CPU Utilization</div>
+                <div class="metric-value text-info" id="metricServerUtil">E: --% | C: --%</div>
+                <div class="metric-sub" id="metricUavUtil">UAV CPU: --%</div>
+              </div>
+              <div class="metric-box">
+                <div class="metric-label">Algorithm Runtime</div>
+                <div class="metric-value text-success" id="metricExecTime">-- ms</div>
+                <div class="metric-sub" id="metricStates">Evaluated in 1-pass</div>
+              </div>
+              <div class="metric-box">
+                <div class="metric-label">UAV Energy Consumed</div>
+                <div class="metric-value text-warning" id="metricEnergy">-- J</div>
+                <div class="metric-sub">Compute + RF Tx</div>
+              </div>
+            </div>
+
             <div class="table-header-group">
               <h3>Task Offloading Allocations</h3>
               <span id="allocationCountBadge" class="badge badge-neutral">0 Tasks</span>
@@ -243,6 +627,7 @@
                     <th>Type</th>
                     <th>Priority</th>
                     <th>Assigned Location</th>
+                    <th>Dijkstra Route</th>
                     <th>Tx Delay</th>
                     <th>Net Latency</th>
                     <th>Proc Delay</th>
@@ -252,62 +637,187 @@
                   </tr>
                 </thead>
                 <tbody id="allocationTableBody">
+                  <tr><td colspan="12" class="empty-state">Execute Greedy or Dynamic Programming above to view task allocations.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============================================================== -->
+        <!-- VIEW 5: PERFORMANCE COMPARISON                                 -->
+        <!-- ============================================================== -->
+        <section id="view-comparison" class="page-view">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2>Greedy vs. Dynamic Programming Benchmark</h2>
+                <p class="card-sub" id="compWorkloadSummary">Identical workload and Dijkstra topology evaluation</p>
+              </div>
+              <button type="button" id="btnCompareAll" class="btn btn-primary btn-sm">Run Side-by-Side Comparison</button>
+            </div>
+
+            <div id="dpUnsupportedNotice" class="alert-inline hidden"></div>
+
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
                   <tr>
-                    <td colspan="11" class="empty-state">No simulation executed yet. Click an algorithm above to run.</td>
+                    <th>Algorithm</th>
+                    <th>Total Delay</th>
+                    <th>Delay vs Greedy</th>
+                    <th>UAV Energy</th>
+                    <th>Runtime</th>
+                    <th>Executed / Dropped</th>
+                    <th>On-Time / Missed</th>
+                    <th>Edge / Cloud / UAV CPU</th>
                   </tr>
+                </thead>
+                <tbody id="comparisonSummaryBody">
+                  <tr><td colspan="8" class="empty-state">Click "Run Side-by-Side Comparison" to benchmark Greedy vs. DP.</td></tr>
                 </tbody>
               </table>
             </div>
           </div>
 
-        </div>
-
-        <!-- Comparative Charts Section (visible on Compare All) -->
-        <div class="card charts-card" id="chartsSection">
-          <div class="card-header">
-            <h2>Algorithm Benchmark Comparisons</h2>
-            <span class="badge badge-info">Identical Workload</span>
+          <div class="card verification-card">
+            <div class="card-header">
+              <div>
+                <h2>DP Optimality Verification</h2>
+                <p class="card-sub">Computed delay comparison against Greedy on identical workload and resources</p>
+              </div>
+              <span id="verStatusBadge" class="badge badge-neutral">Pending</span>
+            </div>
+            <div class="verification-grid">
+              <div class="metric-box">
+                <div class="metric-label">Greedy Total Delay</div>
+                <div class="metric-value text-cyan mono" id="verGreedyDelay">-- s</div>
+              </div>
+              <div class="metric-box">
+                <div class="metric-label">DP Total Delay</div>
+                <div class="metric-value text-info mono" id="verDpDelay">-- s</div>
+              </div>
+              <div class="metric-box">
+                <div class="metric-label">Optimality Gap</div>
+                <div class="metric-value text-success mono" id="verOptimalityGap">--</div>
+              </div>
+              <div class="metric-box">
+                <div class="metric-label">DP States Evaluated</div>
+                <div class="metric-value mono" id="verDpStates">--</div>
+              </div>
+            </div>
           </div>
 
           <div class="charts-grid">
-            <div class="chart-wrapper">
-              <h4>Total Completion Delay (seconds - lower is better)</h4>
+            <div class="card chart-card">
+              <div class="card-header">
+                <h3>Total Completion Delay (s)</h3>
+                <span class="badge badge-neutral">Lower is better</span>
+              </div>
               <div class="chart-canvas-container">
                 <canvas id="chartDelay"></canvas>
               </div>
             </div>
-            <div class="chart-wrapper">
-              <h4>Algorithm Execution Time (ms - lower is better)</h4>
+
+            <div class="card chart-card">
+              <div class="card-header">
+                <h3>UAV Energy Consumption (J)</h3>
+                <span class="badge badge-neutral">Lower is better</span>
+              </div>
+              <div class="chart-canvas-container">
+                <canvas id="chartEnergy"></canvas>
+              </div>
+            </div>
+
+            <div class="card chart-card">
+              <div class="card-header">
+                <h3>Algorithm Execution Time (ms)</h3>
+                <span class="badge badge-neutral">Lower is better</span>
+              </div>
               <div class="chart-canvas-container">
                 <canvas id="chartRuntime"></canvas>
               </div>
             </div>
-            <div class="chart-wrapper">
-              <h4>Deadline Satisfaction & Task Admittance</h4>
-              <div class="chart-canvas-container">
-                <canvas id="chartDeadlines"></canvas>
+
+            <div class="card chart-card">
+              <div class="card-header">
+                <h3>Resource Utilization (%)</h3>
+                <span class="badge badge-neutral">Edge / Cloud / UAV</span>
               </div>
-            </div>
-            <div class="chart-wrapper">
-              <h4>Edge & Cloud CPU Utilization (%)</h4>
               <div class="chart-canvas-container">
                 <canvas id="chartUtilization"></canvas>
               </div>
             </div>
           </div>
-        </div>
+        </section>
 
-      </section>
+        <!-- ============================================================== -->
+        <!-- VIEW 6: NETWORK VISUALIZATION                                  -->
+        <!-- ============================================================== -->
+        <section id="view-network" class="page-view">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2>Interactive UAV–Edge–Cloud Topology</h2>
+                <p class="card-sub">Click any node or filter routes to inspect Dijkstra shortest-latency paths</p>
+              </div>
+              <div class="network-controls">
+                <select id="netSourceFilter" class="form-select select-compact" aria-label="Filter by Source UAV">
+                  <option value="all">All UAV Sources</option>
+                </select>
+                <select id="netOverlayMode" class="form-select select-compact" aria-label="Route Overlay Mode">
+                  <option value="active">Overlay: Active Offloading Routes</option>
+                  <option value="dijkstra">Overlay: All Dijkstra Shortest Paths</option>
+                </select>
+              </div>
+            </div>
 
+            <div class="canvas-container canvas-large">
+              <canvas id="networkCanvas" width="900" height="400"></canvas>
+            </div>
+
+            <div class="network-footer-bar">
+              <div class="network-legend">
+                <span><span class="dot dot-uav"></span> UAV Nodes (Tier 1)</span>
+                <span><span class="dot dot-edge"></span> Edge Servers (Tier 2)</span>
+                <span><span class="dot dot-cloud"></span> Cloud Data Centers (Tier 3)</span>
+                <span><span class="line-sample"></span> Active Dijkstra Route</span>
+              </div>
+              <div id="selectedNodeInspector" class="node-inspector">
+                Click a node in the topology to inspect its capacity and Dijkstra routes.
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2>Dijkstra Shortest-Latency Routing Table</h2>
+                <p class="card-sub">Computed shortest paths from each UAV to Edge and Cloud nodes</p>
+              </div>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Source UAV</th>
+                    <th>Destination Server</th>
+                    <th>Shortest Routing Path</th>
+                    <th>Shortest Latency</th>
+                    <th>Reachability</th>
+                  </tr>
+                </thead>
+                <tbody id="dijkstraTableBody">
+                  <tr><td colspan="5" class="empty-state">No network routes available.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+      </main>
     </div>
-  </main>
-
-  <footer class="app-footer">
-    <div class="footer-container">
-      <p>Optimal UAV Task Offloading in Edge-Cloud Computing</p>
-      <p class="footer-sub">Deterministic Simulation Engine • Exact Multidimensional Knapsack DP • Dijkstra Min-Heap Routing</p>
-    </div>
-  </footer>
+  </div>
 
   <script src="/static/js/app.js"></script>
 </body>

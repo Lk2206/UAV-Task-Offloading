@@ -84,8 +84,8 @@ def get_config():
     default_config = Simulator.get_default_config()
     presets = {
         "benchmark": {
-            "name": "Academic Benchmark (Default)",
-            "description": "Standard 4-task workload from academic baseline with 3 UAVs, 1 Edge, and 1 Cloud.",
+            "name": "Default Benchmark",
+            "description": "Standard 4-task workload with 3 UAVs, 1 Edge, and 1 Cloud.",
             "num_uavs": 3,
             "num_tasks": 4,
             "num_edge": 1,
@@ -123,8 +123,8 @@ def get_config():
             "discretization_step": 1.0
         },
         "dp_optimal_verification": {
-            "name": "Exact DP Verifiable Small Instance",
-            "description": "Compact 5-task instance designed for step-by-step mathematical verification of DP optimality.",
+            "name": "Small DP Instance",
+            "description": "Compact 5-task workload for Dynamic Programming evaluation.",
             "num_uavs": 2,
             "num_tasks": 5,
             "num_edge": 1,
@@ -143,6 +143,80 @@ def get_config():
     })
 
 
+def _parse_simulation_request(data):
+    """Parse and validate simulation configuration and optional custom tasks."""
+    config = Simulator.get_default_config()
+    if "config" in data and isinstance(data["config"], dict):
+        config.update(data["config"])
+
+    try:
+        config["num_uavs"] = max(1, min(10, int(config["num_uavs"])))
+        config["num_tasks"] = max(1, min(50, int(config["num_tasks"])))
+        config["num_edge"] = max(1, min(5, int(config["num_edge"])))
+        config["num_cloud"] = max(1, min(3, int(config["num_cloud"])))
+        config["edge_cpu_capacity"] = max(1.0, float(config["edge_cpu_capacity"]))
+        config["cloud_cpu_capacity"] = max(5.0, float(config["cloud_cpu_capacity"]))
+        config["edge_max_tasks"] = max(1, min(50, int(config.get("edge_max_tasks", 8))))
+        config["cloud_max_tasks"] = max(1, min(100, int(config.get("cloud_max_tasks", 20))))
+        config["edge_bandwidth"] = max(1.0, float(config.get("edge_bandwidth", 100.0)))
+        config["cloud_bandwidth"] = max(1.0, float(config.get("cloud_bandwidth", 1000.0)))
+        config["random_seed"] = int(config.get("random_seed", 42))
+        config["discretization_step"] = max(0.1, min(5.0, float(config.get("discretization_step", 1.0))))
+    except (ValueError, TypeError) as ex:
+        raise ValueError(f"Invalid configuration parameter: {str(ex)}")
+
+    if "custom_uavs" in config and isinstance(config["custom_uavs"], list):
+        validated_uavs = []
+        try:
+            for u in config["custom_uavs"]:
+                validated_uavs.append({
+                    "uav_id": int(u["uav_id"]),
+                    "cpu_capacity": max(0.2, float(u["cpu_capacity"])),
+                    "battery": max(1.0, min(100.0, float(u.get("battery", 80.0)))),
+                    "bandwidth": max(1.0, float(u.get("bandwidth", 12.0))),
+                    "max_tasks": max(1, min(20, int(u.get("max_tasks", 5))))
+                })
+        except (ValueError, TypeError, KeyError) as ex:
+            raise ValueError(f"Invalid custom UAV format: {str(ex)}")
+        config["custom_uavs"] = validated_uavs
+
+    custom_tasks = None
+    if "custom_tasks" in data and isinstance(data["custom_tasks"], list):
+        try:
+            custom_tasks = []
+            for t in data["custom_tasks"]:
+                custom_tasks.append(
+                    Task(
+                        task_id=int(t["task_id"]),
+                        uav_id=int(t["uav_id"]),
+                        task_type=str(t["task_type"]),
+                        size=max(0.1, float(t["size"])),
+                        cpu_required=max(0.1, float(t["cpu_required"])),
+                        priority=str(t["priority"]),
+                        deadline=max(0.1, float(t["deadline"]))
+                    )
+                )
+        except Exception as ex:
+            raise ValueError(f"Invalid custom task format: {str(ex)}")
+
+    return config, custom_tasks
+
+
+@app.route("/api/environment", methods=["POST"])
+def get_environment():
+    """Returns current UAVs, Edge/Cloud servers, Dijkstra topology, and generated workload."""
+    data = request.get_json(silent=True) or {}
+    try:
+        config, custom_tasks = _parse_simulation_request(data)
+    except ValueError as ex:
+        return jsonify({"error": str(ex)}), 400
+
+    sim = Simulator(config)
+    snapshot = sim.get_environment_snapshot(custom_tasks=custom_tasks)
+    snapshot["config"] = config
+    return jsonify(snapshot)
+
+
 @app.route("/api/simulate", methods=["POST"])
 def simulate():
     """
@@ -157,44 +231,12 @@ def simulate():
     data = request.get_json(silent=True) or {}
     algo_key = data.get("algorithm", "greedy").lower().strip()
 
-    config = Simulator.get_default_config()
-    if "config" in data and isinstance(data["config"], dict):
-        config.update(data["config"])
-
     try:
-        # Validate integer & float fields
-        config["num_uavs"] = max(1, min(10, int(config["num_uavs"])))
-        config["num_tasks"] = max(1, min(50, int(config["num_tasks"])))
-        config["num_edge"] = max(1, min(5, int(config["num_edge"])))
-        config["num_cloud"] = max(1, min(3, int(config["num_cloud"])))
-        config["edge_cpu_capacity"] = max(1.0, float(config["edge_cpu_capacity"]))
-        config["cloud_cpu_capacity"] = max(5.0, float(config["cloud_cpu_capacity"]))
-        config["random_seed"] = int(config.get("random_seed", 42))
-        config["discretization_step"] = max(0.1, min(5.0, float(config.get("discretization_step", 1.0))))
-    except (ValueError, TypeError) as ex:
-        return jsonify({"error": f"Invalid configuration parameter: {str(ex)}"}), 400
+        config, custom_tasks = _parse_simulation_request(data)
+    except ValueError as ex:
+        return jsonify({"error": str(ex)}), 400
 
     sim = Simulator(config)
-
-    # Parse custom tasks if provided
-    custom_tasks = None
-    if "custom_tasks" in data and isinstance(data["custom_tasks"], list):
-        try:
-            custom_tasks = []
-            for t in data["custom_tasks"]:
-                custom_tasks.append(
-                    Task(
-                        task_id=int(t["task_id"]),
-                        uav_id=int(t["uav_id"]),
-                        task_type=str(t["task_type"]),
-                        size=float(t["size"]),
-                        cpu_required=float(t["cpu_required"]),
-                        priority=str(t["priority"]),
-                        deadline=float(t["deadline"])
-                    )
-                )
-        except Exception as ex:
-            return jsonify({"error": f"Invalid custom task format: {str(ex)}"}), 400
 
     try:
         result = sim.run_algorithm(algo_key, custom_tasks=custom_tasks)
@@ -211,14 +253,18 @@ def simulate():
         return jsonify({"error": f"Simulation failure: {str(ex)}"}), 500
 
     theory = ALGORITHM_THEORY.get(algo_key, {})
+    snapshot = sim.get_environment_snapshot(custom_tasks=custom_tasks)
 
     return jsonify({
         "algorithm": result["algorithm"],
         "allocations": result["allocations"],
         "metrics": result["metrics"],
         "execution_time_ms": result["execution_time_ms"],
-        "network": sim.get_network_topology(),
-        "workload": [t.to_dict() for t in (custom_tasks or sim.tasks)],
+        "network": snapshot["network"],
+        "workload": snapshot["workload"],
+        "uavs": snapshot["uavs"],
+        "edge_servers": snapshot["edge_servers"],
+        "cloud_servers": snapshot["cloud_servers"],
         "theory": theory
     })
 
@@ -229,46 +275,18 @@ def compare():
     Executes all algorithms against the identical workload.
     """
     data = request.get_json(silent=True) or {}
-    config = Simulator.get_default_config()
-    if "config" in data and isinstance(data["config"], dict):
-        config.update(data["config"])
-
     try:
-        config["num_uavs"] = max(1, min(10, int(config["num_uavs"])))
-        config["num_tasks"] = max(1, min(50, int(config["num_tasks"])))
-        config["num_edge"] = max(1, min(5, int(config["num_edge"])))
-        config["num_cloud"] = max(1, min(3, int(config["num_cloud"])))
-        config["edge_cpu_capacity"] = max(1.0, float(config["edge_cpu_capacity"]))
-        config["cloud_cpu_capacity"] = max(5.0, float(config["cloud_cpu_capacity"]))
-        config["random_seed"] = int(config.get("random_seed", 42))
-        config["discretization_step"] = max(0.1, min(5.0, float(config.get("discretization_step", 1.0))))
-    except (ValueError, TypeError) as ex:
-        return jsonify({"error": f"Invalid configuration parameter: {str(ex)}"}), 400
+        config, custom_tasks = _parse_simulation_request(data)
+    except ValueError as ex:
+        return jsonify({"error": str(ex)}), 400
 
     sim = Simulator(config)
-
-    # Parse custom tasks if provided
-    custom_tasks = None
-    if "custom_tasks" in data and isinstance(data["custom_tasks"], list):
-        try:
-            custom_tasks = []
-            for t in data["custom_tasks"]:
-                custom_tasks.append(
-                    Task(
-                        task_id=int(t["task_id"]),
-                        uav_id=int(t["uav_id"]),
-                        task_type=str(t["task_type"]),
-                        size=float(t["size"]),
-                        cpu_required=float(t["cpu_required"]),
-                        priority=str(t["priority"]),
-                        deadline=float(t["deadline"])
-                    )
-                )
-        except Exception as ex:
-            return jsonify({"error": f"Invalid custom task format: {str(ex)}"}), 400
-
     comparison_data = sim.compare_all(custom_tasks=custom_tasks)
+    snapshot = sim.get_environment_snapshot(custom_tasks=custom_tasks)
     comparison_data["theories"] = ALGORITHM_THEORY
+    comparison_data["uavs"] = snapshot["uavs"]
+    comparison_data["edge_servers"] = snapshot["edge_servers"]
+    comparison_data["cloud_servers"] = snapshot["cloud_servers"]
 
     return jsonify(comparison_data)
 

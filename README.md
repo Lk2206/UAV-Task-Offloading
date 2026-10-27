@@ -189,22 +189,14 @@ python -m pytest -v
 
 ## 7. Web Dashboard Features
 
-- **Top KPI Cards**: Real-time overview of active UAV fleet count, task volume, Edge servers, and Cloud data centers.
-- **Scenario Presets**:
-  - *Academic Benchmark*: Canonical 4-task workload from academic baseline.
-  - *Edge Capacity Stress Test*: Heavy workload testing Cloud vs. local offloading under edge saturation.
-  - *Strict Deadlines Scenario*: High-load scenario with constrained deadlines comparing Greedy vs. Exact DP offloading compliance.
-  - *DP Verifiable Small Instance*: Compact 5-task instance for step-by-step mathematical verification.
-- **Interactive Network Visualizer**:
-  - Live Canvas rendering of UAV nodes, Edge nodes, and Cloud servers.
-  - Directional communication links and shortest-latency routing paths computed by Dijkstra.
-- **Task Allocation Matrix**:
-  - Live table listing Task ID, Origin, Type, Priority, Location, Transmission Delay, Network Latency, Processing Delay, Total Response Time, Deadline, and Status.
-- **Four Dynamic Chart.js Analytics**:
-  1. *Total Completion Delay Comparison* (Greedy vs. Exact DP).
-  2. *Algorithm Runtime in Milliseconds* (demonstrating the speed of Greedy vs. the complexity of DP).
-  3. *Deadline Violations vs. Successfully Completed Tasks*.
-  4. *CPU Resource Utilization by Computing Location*.
+The dashboard is organized into six dedicated views accessible from the sidebar navigation:
+
+1. **Overview Dashboard**: Real-time UAV fleet telemetry, workload priority breakdown, server status, and live resource utilization bars.
+2. **UAV & Infrastructure**: Configure UAV count, per-UAV CPU/battery/bandwidth overrides, Edge/Cloud server capacities, and link latencies.
+3. **Task Management**: Generate deterministic workloads, add custom tasks, and edit task parameters, priorities, and deadlines.
+4. **Algorithm Execution**: Dedicated execution panels for Greedy and Dynamic Programming (MMKP) with internal Dijkstra routing and per-task allocation tables.
+5. **Performance Comparison**: Side-by-side benchmark table and four Chart.js visualizations (Total Delay, UAV Energy Consumption, Execution Time, and Resource Utilization).
+6. **Network Visualization**: Interactive UAV–Edge–Cloud canvas topology with node inspection, route filtering, and Dijkstra shortest-latency routing table.
 - **Academic Theory & Complexity Guide**:
   - In-app explanations of algorithm recurrences, decision rules, and asymptotic notations.
 

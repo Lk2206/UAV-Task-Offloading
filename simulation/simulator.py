@@ -99,8 +99,8 @@ class Simulator:
             "edge_max_tasks": 8,
             "cloud_max_tasks": 20,
             "uav_bandwidth": 12.0,     # Mbps
-            "edge_bandwidth": 100.0,   # Mbps
-            "cloud_bandwidth": 1000.0, # Mbps
+            "edge_bandwidth": 300.0,   # Mbps (local MEC link)
+            "cloud_bandwidth": 80.0,   # Mbps (WAN backhaul to Cloud)
             "random_seed": 42,
             "use_benchmark_workload": True,
             "discretization_step": 1.0
@@ -114,16 +114,25 @@ class Simulator:
         self.uavs = []
         uav_capacities = [2.0, 3.0, 2.5, 2.8, 3.2]
         uav_bandwidths = [10.0, 15.0, 12.0, 14.0, 11.0]
+        uav_batteries = [80.0, 70.0, 90.0, 85.0, 75.0]
+        custom_uavs = {
+            int(u["uav_id"]): u
+            for u in cfg.get("custom_uavs", [])
+            if isinstance(u, dict) and "uav_id" in u
+        }
         for i in range(1, cfg["num_uavs"] + 1):
-            cpu = uav_capacities[(i - 1) % len(uav_capacities)]
-            bw = uav_bandwidths[(i - 1) % len(uav_bandwidths)]
+            override = custom_uavs.get(i, {})
+            cpu = float(override.get("cpu_capacity", uav_capacities[(i - 1) % len(uav_capacities)]))
+            bw = float(override.get("bandwidth", uav_bandwidths[(i - 1) % len(uav_bandwidths)]))
+            battery = float(override.get("battery", uav_batteries[(i - 1) % len(uav_batteries)]))
+            max_tasks = int(override.get("max_tasks", 5))
             self.uavs.append(
                 UAV(
                     uav_id=i,
                     cpu_capacity=cpu,
-                    battery=80.0,
+                    battery=battery,
                     bandwidth=bw,
-                    max_tasks=5
+                    max_tasks=max_tasks
                 )
             )
 
@@ -239,6 +248,17 @@ class Simulator:
             "nodes": nodes,
             "edges": edges,
             "dijkstra_routes": dijkstra_routes
+        }
+
+    def get_environment_snapshot(self, custom_tasks=None):
+        """Returns serialized UAVs, Edge/Cloud servers, network topology, and workload."""
+        tasks_list = custom_tasks if custom_tasks is not None else self.tasks
+        return {
+            "uavs": [u.to_dict() for u in self.uavs],
+            "edge_servers": [e.to_dict() for e in self.edge_servers],
+            "cloud_servers": [c.to_dict() for c in self.cloud_servers],
+            "network": self.get_network_topology(),
+            "workload": [t.to_dict() for t in tasks_list]
         }
 
     def run_algorithm(self, algorithm_name, custom_tasks=None):
