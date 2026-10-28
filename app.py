@@ -155,11 +155,30 @@ def _sanitize_json_numbers(obj):
     return obj
 
 
+def _parse_positive_float(raw_value, field_name, max_value):
+    """Validate and convert a positive finite numeric field bounded by max_value."""
+    if isinstance(raw_value, bool):
+        raise ValueError(f"Task {field_name} must be a positive number.")
+    val = float(raw_value)
+    if not math.isfinite(val) or val <= 0 or val > max_value:
+        raise ValueError(f"Task {field_name} must be a positive number up to {max_value}.")
+    return val
+
+
 def _parse_simulation_request(data):
     """Parse and validate simulation configuration and optional custom tasks."""
     config = Simulator.get_default_config()
     if "config" in data and isinstance(data["config"], dict):
-        config.update(data["config"])
+        incoming = dict(data["config"])
+        alias_map = {
+            "num_edge_servers": "num_edge",
+            "num_cloud_servers": "num_cloud",
+            "seed": "random_seed"
+        }
+        for alias, target_key in alias_map.items():
+            if alias in incoming and target_key not in incoming:
+                incoming[target_key] = incoming[alias]
+        config.update(incoming)
 
     try:
         config["num_uavs"] = max(1, min(10, int(config["num_uavs"])))
@@ -170,8 +189,8 @@ def _parse_simulation_request(data):
         config["cloud_cpu_capacity"] = max(5.0, float(config["cloud_cpu_capacity"]))
         config["edge_max_tasks"] = max(1, min(50, int(config.get("edge_max_tasks", 8))))
         config["cloud_max_tasks"] = max(1, min(100, int(config.get("cloud_max_tasks", 20))))
-        config["edge_bandwidth"] = max(1.0, float(config.get("edge_bandwidth", 100.0)))
-        config["cloud_bandwidth"] = max(1.0, float(config.get("cloud_bandwidth", 1000.0)))
+        config["edge_bandwidth"] = max(1.0, float(config.get("edge_bandwidth", 300.0)))
+        config["cloud_bandwidth"] = max(1.0, float(config.get("cloud_bandwidth", 80.0)))
         config["random_seed"] = int(config.get("random_seed", 42))
         config["discretization_step"] = max(0.1, min(5.0, float(config.get("discretization_step", 1.0))))
     except (ValueError, TypeError) as ex:
@@ -197,21 +216,18 @@ def _parse_simulation_request(data):
         try:
             custom_tasks = []
             for t in data["custom_tasks"]:
-                raw_size = t["size"]
-                if isinstance(raw_size, bool):
-                    raise ValueError("Task size must be a positive number.")
-                size_val = float(raw_size)
-                if not math.isfinite(size_val) or size_val <= 0 or size_val > 5000:
-                    raise ValueError("Task size must be a positive number up to 5000 MB.")
+                size_val = _parse_positive_float(t["size"], "size", 5000)
+                cpu_val = _parse_positive_float(t["cpu_required"], "cpu_required", 1000)
+                deadline_val = _parse_positive_float(t["deadline"], "deadline", 3600)
                 custom_tasks.append(
                     Task(
                         task_id=int(t["task_id"]),
                         uav_id=int(t["uav_id"]),
                         task_type=str(t["task_type"]),
                         size=size_val,
-                        cpu_required=max(0.1, float(t["cpu_required"])),
+                        cpu_required=cpu_val,
                         priority=str(t["priority"]),
-                        deadline=max(0.1, float(t["deadline"]))
+                        deadline=deadline_val
                     )
                 )
         except Exception as ex:
