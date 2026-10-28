@@ -2,11 +2,12 @@
 Flask Application for Optimal UAV Task Offloading Simulator
 
 Endpoints:
-    - GET  /              : Web Dashboard UI
-    - GET  /api/health    : Health check
-    - GET  /api/config    : Default configuration and presets
-    - POST /api/simulate  : Execute single algorithm with chosen parameters
-    - POST /api/compare   : Execute fair comparison across all algorithms
+    - GET  /                : Web Dashboard UI
+    - GET  /api/health      : Health check
+    - GET  /api/config      : Default configuration and presets
+    - POST /api/environment : Current nodes, network topology, and workload snapshot
+    - POST /api/simulate    : Execute single algorithm with chosen parameters
+    - POST /api/compare     : Execute fair comparison across all algorithms
 """
 
 import sys
@@ -41,7 +42,7 @@ ALGORITHM_THEORY = {
         "name": "Dynamic Programming (MMKP)",
         "category": "Exact Dynamic Programming",
         "time_complexity": "O(N * W_Edge * W_Cloud * ∏ W_UAV)",
-        "space_complexity": "O(N * W_Edge * W_Cloud)",
+        "space_complexity": "O(N * W_Edge * W_Cloud * ∏ W_UAV)",
         "optimality": "Guaranteed Global Optimum for the stated discretized MMKP model",
         "explanation": (
             "Formulated as a Multiple-Choice Multidimensional Knapsack Problem (MMKP). Capacities are discretized by quantum Δ. "

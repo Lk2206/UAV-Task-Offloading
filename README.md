@@ -36,14 +36,14 @@ The simulation models a hierarchical three-tier computing architecture:
                            v (Dijkstra Shortest Latency)  v
 +-----------------------------------------------------------------------------------+
 |                            TIER 2: EDGE SERVERS (MEC)                             |
-|               [ Edge Server 1 (10.0 GC/s, 8 Task Slots, 100 Mbps) ]               |
+|               [ Edge Server 1 (10.0 GC/s, 8 Task Slots, 300 Mbps) ]               |
 |                      Local low-latency compute at the base station                |
 +------------------------------------------+----------------------------------------+
                                            | Core Fiber Backbone (2.5s Latency)
                                            v
 +-----------------------------------------------------------------------------------+
 |                         TIER 3: CLOUD DATA CENTER                                 |
-|               [ Cloud Server 1 (50.0 GC/s, 20 Task Slots, 1000 Mbps) ]            |
+|               [ Cloud Server 1 (50.0 GC/s, 20 Task Slots, 80 Mbps) ]              |
 |                     High-throughput elastic compute cluster                       |
 +-----------------------------------------------------------------------------------+
 ```
@@ -85,7 +85,7 @@ $$\text{Delay}_{\text{total}}(i, j) = \text{Time}_{\text{trans}}(i, j) + \tau_{u
 | :--- | :--- | :--- | :--- | :--- |
 | **Dijkstra Routing** | Greedy (Min-Heap Priority Queue) | $\mathcal{O}((V + E) \log V)$ | $\mathcal{O}(V + E)$ | Globally optimal network latency paths |
 | **Greedy Offloading** | Greedy Heuristic | $\mathcal{O}(N \cdot (1 + E + C))$ | $\mathcal{O}(N + U + E + C)$ | Local optimum only; no global guarantee |
-| **Dynamic Programming** | Multidimensional Knapsack (MMKP) | $\mathcal{O}(N \cdot W_E \cdot W_C \cdot \prod W_U)$ | $\mathcal{O}(N \cdot W_E \cdot W_C)$ | Mathematically optimal for stated discrete model |
+| **Dynamic Programming** | Multidimensional Knapsack (MMKP) | $\mathcal{O}(N \cdot W_E \cdot W_C \cdot \prod W_U)$ | $\mathcal{O}(N \cdot W_E \cdot W_C \cdot \prod W_U)$ | Mathematically optimal for stated discrete model |
 
 ### 4.1 Dynamic Programming Formulation (MMKP)
 The offloading decision is formulated as a **Multiple-Choice Multidimensional Knapsack Problem**:
@@ -109,8 +109,6 @@ UAV-Task-Offloading/
 │   ├── dynamic_programming.py    # Exact MMKP DP with capacity guards & reconstruction
 │   ├── graph.py                  # Adjacency list & Min-Heap Dijkstra with path reconstruction
 │   └── greedy.py                 # Isolated greedy heuristic with full metrics
-├── data/                         # Workload data stores
-├── results/                      # Output simulation benchmarks
 ├── simulation/
 │   ├── __init__.py
 │   └── simulator.py              # Unified simulation engine & fair comparison suite
@@ -127,6 +125,7 @@ UAV-Task-Offloading/
 │   ├── test_dp.py                # Exact DP recurrence, base cases, and threshold guards
 │   ├── test_graph.py             # Dijkstra, negative weight validation, and path checks
 │   ├── test_greedy.py            # Greedy feasibility, capacity constraints, non-mutation
+│   ├── test_models.py            # Domain model capacity, clone, and reset checks
 │   └── test_simulator.py         # Workload generator seeds and benchmark comparisons
 ├── app.py                        # Flask backend web application
 ├── cost.py                       # Validated physical cost and delay equations
