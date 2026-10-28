@@ -189,6 +189,7 @@ def _parse_simulation_request(data):
         config["cloud_cpu_capacity"] = max(5.0, float(config["cloud_cpu_capacity"]))
         config["edge_max_tasks"] = max(1, min(50, int(config.get("edge_max_tasks", 8))))
         config["cloud_max_tasks"] = max(1, min(100, int(config.get("cloud_max_tasks", 20))))
+        config["uav_max_tasks"] = max(1, min(20, int(config.get("uav_max_tasks", 5))))
         config["edge_bandwidth"] = max(1.0, float(config.get("edge_bandwidth", 300.0)))
         config["cloud_bandwidth"] = max(1.0, float(config.get("cloud_bandwidth", 80.0)))
         config["random_seed"] = int(config.get("random_seed", 42))
