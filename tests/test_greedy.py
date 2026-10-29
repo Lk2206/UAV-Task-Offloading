@@ -130,3 +130,20 @@ def test_greedy_caches_dijkstra_routes_per_uav(monkeypatch):
     res = greedy_offloading(tasks, [uav], edges, cloud, network=g)
     assert call_count == 1
     assert all(r["location"] == "Edge 1" for r in res)
+
+
+def test_greedy_deadline_miss_and_clone_false_updates_state():
+    uav = UAV(1, cpu_capacity=1.0, max_tasks=1)
+    edge = EdgeServer(1, cpu_capacity=4.0, max_tasks=1, bandwidth=100.0)
+    cloud = CloudServer(1, cpu_capacity=10.0, max_tasks=1, bandwidth=1000.0)
+
+    # Tight deadline 0.01s ensures deadline_misses is counted
+    tasks = [
+        Task(1, 1, "T1", size=10, cpu_required=2.0, priority="High", deadline=0.01),
+    ]
+    res = greedy_offloading(tasks, [uav], edge, cloud, clone_resources=False)
+    assert res[0]["status"] == "Missed Deadline"
+    assert res.metrics["deadline_misses"] == 1
+    assert res.metrics["on_time_tasks"] == 0
+    assert cloud.used_cpu == 2.0
+    assert cloud.current_tasks == 1

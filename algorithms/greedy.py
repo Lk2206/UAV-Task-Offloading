@@ -12,7 +12,6 @@ Heuristic Note:
     future task demands. It does NOT guarantee a global optimum.
 """
 
-import copy
 from cost import (
     calculate_uav_cost,
     calculate_edge_cost,
@@ -49,6 +48,39 @@ def resolve_network_route(network, source_node, target_node, route_cache=None):
     if dist == float("inf"):
         return float("inf"), []
     return dist, (path if path else [source_node, target_node])
+
+
+def compute_tier_utilization(nodes):
+    """Compute aggregate CPU utilization percentage for a collection of compute nodes."""
+    total_cap = sum(n.cpu_capacity for n in nodes)
+    if total_cap <= 0:
+        return 0.0
+    used_cpu = sum(n.used_cpu for n in nodes)
+    return round((used_cpu / total_cap) * 100.0, 2)
+
+
+def _build_remote_option(task, server, target_type, label_prefix, cost_fn, uav_node, network, route_cache):
+    """Evaluate a remote Edge/Cloud server candidate for a task, or return None if infeasible."""
+    if not server.has_capacity(task):
+        return None
+    target_node = f"{label_prefix} {server.server_id}"
+    latency, path = resolve_network_route(network, uav_node, target_node, route_cache=route_cache)
+    if latency == float("inf"):
+        return None
+    cost = cost_fn(task, server, network_latency=latency)
+    if cost["total_delay"] == float("inf"):
+        return None
+    return {
+        "target_type": target_type,
+        "target_obj": server,
+        "location": target_node,
+        "transmission_delay": cost["transmission_time"],
+        "network_latency": latency,
+        "processing_delay": cost["processing_time"],
+        "total_delay": cost["total_delay"],
+        "energy": cost["uav_energy"],
+        "path": path
+    }
 
 
 def greedy_offloading(
@@ -120,49 +152,18 @@ def greedy_offloading(
                     "path": [uav_node]
                 })
 
-        # 2. Edge Servers
-        for edge_id, edge in edge_map.items():
-            if edge.has_capacity(task):
-                edge_node = f"Edge {edge.server_id}"
-                latency, path = resolve_network_route(network, uav_node, edge_node, route_cache=route_cache)
-                if latency == float("inf"):
-                    continue
-
-                edge_cost = calculate_edge_cost(task, edge, network_latency=latency)
-                if edge_cost["total_delay"] != float("inf"):
-                    options.append({
-                        "target_type": "edge",
-                        "target_obj": edge,
-                        "location": f"Edge {edge.server_id}",
-                        "transmission_delay": edge_cost["transmission_time"],
-                        "network_latency": latency,
-                        "processing_delay": edge_cost["processing_time"],
-                        "total_delay": edge_cost["total_delay"],
-                        "energy": edge_cost["uav_energy"],
-                        "path": path
-                    })
-
-        # 3. Cloud Servers
-        for cloud_id, cloud in cloud_map.items():
-            if cloud.has_capacity(task):
-                cloud_node = f"Cloud {cloud.server_id}"
-                latency, path = resolve_network_route(network, uav_node, cloud_node, route_cache=route_cache)
-                if latency == float("inf"):
-                    continue
-
-                cloud_cost = calculate_cloud_cost(task, cloud, network_latency=latency)
-                if cloud_cost["total_delay"] != float("inf"):
-                    options.append({
-                        "target_type": "cloud",
-                        "target_obj": cloud,
-                        "location": f"Cloud {cloud.server_id}",
-                        "transmission_delay": cloud_cost["transmission_time"],
-                        "network_latency": latency,
-                        "processing_delay": cloud_cost["processing_time"],
-                        "total_delay": cloud_cost["total_delay"],
-                        "energy": cloud_cost["uav_energy"],
-                        "path": path
-                    })
+        # 2. Edge & 3. Cloud Servers
+        remote_specs = [
+            (edge_map.values(), "edge", "Edge", calculate_edge_cost),
+            (cloud_map.values(), "cloud", "Cloud", calculate_cloud_cost),
+        ]
+        for servers, target_type, label_prefix, cost_fn in remote_specs:
+            for server in servers:
+                opt = _build_remote_option(
+                    task, server, target_type, label_prefix, cost_fn, uav_node, network, route_cache
+                )
+                if opt is not None:
+                    options.append(opt)
 
         # Decision rule: Select option with minimum total delay
         if not options:
@@ -216,17 +217,9 @@ def greedy_offloading(
         })
 
     # Compute resource utilizations
-    edge_cpu_total = sum(e.cpu_capacity for e in edge_map.values())
-    edge_cpu_used = sum(e.used_cpu for e in edge_map.values())
-    edge_util = (edge_cpu_used / edge_cpu_total * 100.0) if edge_cpu_total > 0 else 0.0
-
-    cloud_cpu_total = sum(c.cpu_capacity for c in cloud_map.values())
-    cloud_cpu_used = sum(c.used_cpu for c in cloud_map.values())
-    cloud_util = (cloud_cpu_used / cloud_cpu_total * 100.0) if cloud_cpu_total > 0 else 0.0
-
-    uav_cpu_total = sum(u.cpu_capacity for u in uav_map.values())
-    uav_cpu_used = sum(u.used_cpu for u in uav_map.values())
-    uav_util = (uav_cpu_used / uav_cpu_total * 100.0) if uav_cpu_total > 0 else 0.0
+    edge_util = compute_tier_utilization(edge_map.values())
+    cloud_util = compute_tier_utilization(cloud_map.values())
+    uav_util = compute_tier_utilization(uav_map.values())
 
     metrics = {
         "algorithm": "Greedy",
@@ -239,9 +232,9 @@ def greedy_offloading(
         "tasks_unallocated": unallocated_count,
         "deadline_misses": deadline_misses,
         "on_time_tasks": allocated_count - deadline_misses,
-        "edge_cpu_utilization": round(edge_util, 2),
-        "cloud_cpu_utilization": round(cloud_util, 2),
-        "uav_cpu_utilization": round(uav_util, 2),
+        "edge_cpu_utilization": edge_util,
+        "cloud_cpu_utilization": cloud_util,
+        "uav_cpu_utilization": uav_util,
         "is_optimal": False
     }
 
