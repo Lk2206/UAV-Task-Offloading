@@ -87,3 +87,20 @@ def test_dijkstra_distances_only_and_unknown_start():
     assert path == []
     assert g.has_node("Unknown") is False
     assert g.node_count() == 2
+
+
+def test_graph_undirected_edge_inspection_and_clear():
+    g = Graph()
+    g.add_undirected_edge("UAV 1", "Edge 1", 1.25)
+
+    assert g.has_edge("UAV 1", "Edge 1") is True
+    assert g.has_edge("Edge 1", "UAV 1") is True
+    assert g.has_edge("UAV 1", "Cloud 1") is False
+    assert g.get_edge_weight("UAV 1", "Edge 1") == 1.25
+    assert g.get_edge_weight("Edge 1", "UAV 1") == 1.25
+    assert g.get_edge_weight("UAV 1", "Cloud 1") is None
+    assert g.edge_count() == 2
+
+    g.clear()
+    assert g.node_count() == 0
+    assert g.edge_count() == 0

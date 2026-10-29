@@ -40,6 +40,24 @@ class Graph:
         self.add_node(destination)
         self.graph[source].append((destination, w))
 
+    def add_undirected_edge(self, node_a, node_b, weight):
+        """Add symmetric directed edges in both directions with the same validated weight."""
+        self.add_edge(node_a, node_b, weight)
+        self.add_edge(node_b, node_a, weight)
+
+    def has_edge(self, source, destination):
+        """Return True if a directed edge exists from source to destination."""
+        return any(dst == destination for dst, _ in self.graph.get(source, ()))
+
+    def get_edge_weight(self, source, destination):
+        """Return the minimum direct edge weight from source to destination, or None if absent."""
+        weights = [w for dst, w in self.graph.get(source, ()) if dst == destination]
+        return min(weights) if weights else None
+
+    def clear(self):
+        """Remove all nodes and edges from the graph."""
+        self.graph.clear()
+
     def has_node(self, node):
         """Return True if node exists in the graph."""
         return node in self.graph
