@@ -356,3 +356,25 @@ def test_api_rejects_non_object_body_and_invalid_config_types(client):
     res_bad_cfg = client.post("/api/environment", json={"config": "not-an-object"})
     assert res_bad_cfg.status_code == 400
     assert "config must be a JSON object" in res_bad_cfg.get_json()["error"]
+
+
+def test_api_dp_limit_and_task_entry_validation(client):
+    res_dp_large = client.post("/api/simulate", json={
+        "algorithm": "dp",
+        "config": {"num_tasks": 26, "use_benchmark_workload": False}
+    })
+    assert res_dp_large.status_code == 400
+    assert res_dp_large.get_json()["error"] == "DP_INSTANCE_TOO_LARGE"
+
+    res_bad_item = client.post("/api/simulate", json={
+        "algorithm": "greedy",
+        "custom_tasks": ["not-an-object"]
+    })
+    assert res_bad_item.status_code == 400
+    assert "JSON object" in res_bad_item.get_json()["error"]
+
+    res_bad_flag = client.post("/api/environment", json={
+        "config": {"use_benchmark_workload": "yes"}
+    })
+    assert res_bad_flag.status_code == 400
+    assert "boolean" in res_bad_flag.get_json()["error"]

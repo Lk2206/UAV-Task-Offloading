@@ -173,7 +173,12 @@ def _parse_bounded_int(raw_value, field_name, min_value=None, max_value=None):
     """Validate and convert an integer parameter, rejecting booleans and non-finite floats."""
     if isinstance(raw_value, bool):
         raise ValueError(f"Invalid configuration parameter: {field_name} cannot be a boolean.")
-    val = int(raw_value)
+    if isinstance(raw_value, float) and not math.isfinite(raw_value):
+        raise ValueError(f"Invalid configuration parameter: {field_name} must be finite.")
+    try:
+        val = int(raw_value)
+    except OverflowError as ex:
+        raise ValueError(f"Invalid configuration parameter: {field_name} is out of range.") from ex
     if min_value is not None:
         val = max(min_value, val)
     if max_value is not None:
@@ -234,6 +239,8 @@ def _parse_simulation_request(data):
         config["discretization_step"] = _parse_bounded_float(
             config.get("discretization_step", 1.0), "discretization_step", 0.1, 5.0
         )
+        if not isinstance(config.get("use_benchmark_workload", True), bool):
+            raise ValueError("Invalid configuration parameter: use_benchmark_workload must be a boolean.")
     except ValueError as ex:
         raise ValueError(str(ex))
     except TypeError as ex:
@@ -263,19 +270,22 @@ def _parse_simulation_request(data):
         try:
             custom_tasks = []
             for t in data["custom_tasks"]:
-                size_val = _parse_positive_float(t["size"], "size", 5000)
-                cpu_val = _parse_positive_float(t["cpu_required"], "cpu_required", 1000)
-                deadline_val = _parse_positive_float(t["deadline"], "deadline", 3600)
+                if not isinstance(t, dict):
+                    raise ValueError("each task entry must be a JSON object.")
+                task_type = str(t["task_type"]).strip()
+                priority = str(t["priority"]).strip()
+                if not task_type or not priority:
+                    raise ValueError("task_type and priority must be non-empty.")
                 custom_tasks.append(
-                    Task(
-                        task_id=_parse_bounded_int(t["task_id"], "task_id", 1),
-                        uav_id=_parse_bounded_int(t["uav_id"], "uav_id", 1),
-                        task_type=str(t["task_type"]),
-                        size=size_val,
-                        cpu_required=cpu_val,
-                        priority=str(t["priority"]),
-                        deadline=deadline_val
-                    )
+                    Task.from_dict({
+                        "task_id": _parse_bounded_int(t["task_id"], "task_id", 1),
+                        "uav_id": _parse_bounded_int(t["uav_id"], "uav_id", 1),
+                        "task_type": task_type,
+                        "size": _parse_positive_float(t["size"], "size", 5000),
+                        "cpu_required": _parse_positive_float(t["cpu_required"], "cpu_required", 1000),
+                        "priority": priority,
+                        "deadline": _parse_positive_float(t["deadline"], "deadline", 3600)
+                    })
                 )
         except Exception as ex:
             raise ValueError(f"Invalid custom task format: {str(ex)}")
