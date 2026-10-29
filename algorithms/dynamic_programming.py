@@ -52,6 +52,67 @@ class DPInstanceTooLargeError(ValueError):
     pass
 
 
+def _build_dp_remote_options(
+    task,
+    r_disc,
+    sorted_ids,
+    server_map,
+    index_map,
+    loc_type,
+    label_prefix,
+    cost_fn,
+    uav_node,
+    network,
+    route_cache
+):
+    """Build feasible DP candidate option dicts for Edge or Cloud servers."""
+    opts = []
+    for sid in sorted_ids:
+        server = server_map[sid]
+        if server.max_tasks < 1 or task.cpu_required < 0 or task.cpu_required > server.cpu_capacity:
+            continue
+        node_name = f"{label_prefix} {server.server_id}"
+        latency, path = resolve_network_route(network, uav_node, node_name, route_cache=route_cache)
+        if latency == float("inf"):
+            continue
+
+        cost = cost_fn(task, server, network_latency=latency)
+        if cost["total_delay"] == float("inf"):
+            continue
+
+        opts.append({
+            "loc_type": loc_type,
+            "loc_id": server.server_id,
+            "loc_name": node_name,
+            "edge_idx": index_map[sid] if loc_type == "edge" else None,
+            "r_edge": r_disc if loc_type == "edge" else 0,
+            "cloud_idx": index_map[sid] if loc_type == "cloud" else None,
+            "r_cloud": r_disc if loc_type == "cloud" else 0,
+            "uav_idx": None,
+            "r_uav": 0,
+            "tx_delay": cost["transmission_time"],
+            "net_latency": latency,
+            "proc_delay": cost["processing_time"],
+            "total_delay": cost["total_delay"],
+            "energy": cost["uav_energy"],
+            "cost": cost["total_delay"],
+            "path": path
+        })
+    return opts
+
+
+def _compute_dp_tier_utilization(tasks, allocations, prefix, servers):
+    """Compute CPU utilization percentage for a node tier from DP allocations."""
+    total_cap = sum(s.cpu_capacity for s in servers)
+    if total_cap <= 0:
+        return 0.0
+    used_cpu = sum(
+        t.cpu_required for t, alloc in zip(tasks, allocations)
+        if alloc["location"].startswith(prefix)
+    )
+    return round((used_cpu / total_cap) * 100.0, 2)
+
+
 def dynamic_programming_offloading(
     tasks,
     uavs,
@@ -188,71 +249,15 @@ def dynamic_programming_offloading(
                     "path": [uav_node]
                 })
 
-        # Option 2: Edge Servers
-        for eid in sorted_edge_ids:
-            edge = edge_map[eid]
-            if edge.max_tasks < 1 or task.cpu_required > edge.cpu_capacity:
-                continue
-            edge_node = f"Edge {edge.server_id}"
-            edge_latency, edge_path = resolve_network_route(
-                network, uav_node, edge_node, route_cache=route_cache
-            )
-            if edge_latency == float("inf"):
-                continue
-
-            e_cost = calculate_edge_cost(task, edge, network_latency=edge_latency)
-            if e_cost["total_delay"] != float("inf"):
-                opts.append({
-                    "loc_type": "edge",
-                    "loc_id": edge.server_id,
-                    "loc_name": edge_node,
-                    "edge_idx": edge_index_map[eid],
-                    "r_edge": r_disc,
-                    "cloud_idx": None,
-                    "r_cloud": 0,
-                    "uav_idx": None,
-                    "r_uav": 0,
-                    "tx_delay": e_cost["transmission_time"],
-                    "net_latency": edge_latency,
-                    "proc_delay": e_cost["processing_time"],
-                    "total_delay": e_cost["total_delay"],
-                    "energy": e_cost["uav_energy"],
-                    "cost": e_cost["total_delay"],
-                    "path": edge_path
-                })
-
-        # Option 3: Cloud Servers
-        for cid in sorted_cloud_ids:
-            cloud = cloud_map[cid]
-            if cloud.max_tasks < 1 or task.cpu_required > cloud.cpu_capacity:
-                continue
-            cloud_node = f"Cloud {cloud.server_id}"
-            cloud_latency, cloud_path = resolve_network_route(
-                network, uav_node, cloud_node, route_cache=route_cache
-            )
-            if cloud_latency == float("inf"):
-                continue
-
-            c_cost = calculate_cloud_cost(task, cloud, network_latency=cloud_latency)
-            if c_cost["total_delay"] != float("inf"):
-                opts.append({
-                    "loc_type": "cloud",
-                    "loc_id": cloud.server_id,
-                    "loc_name": cloud_node,
-                    "edge_idx": None,
-                    "r_edge": 0,
-                    "cloud_idx": cloud_index_map[cid],
-                    "r_cloud": r_disc,
-                    "uav_idx": None,
-                    "r_uav": 0,
-                    "tx_delay": c_cost["transmission_time"],
-                    "net_latency": cloud_latency,
-                    "proc_delay": c_cost["processing_time"],
-                    "total_delay": c_cost["total_delay"],
-                    "energy": c_cost["uav_energy"],
-                    "cost": c_cost["total_delay"],
-                    "path": cloud_path
-                })
+        # Option 2: Edge Servers & Option 3: Cloud Servers
+        opts.extend(_build_dp_remote_options(
+            task, r_disc, sorted_edge_ids, edge_map, edge_index_map,
+            "edge", "Edge", calculate_edge_cost, uav_node, network, route_cache
+        ))
+        opts.extend(_build_dp_remote_options(
+            task, r_disc, sorted_cloud_ids, cloud_map, cloud_index_map,
+            "cloud", "Cloud", calculate_cloud_cost, uav_node, network, route_cache
+        ))
 
         # Option 4: Unallocated option (Fallback penalty)
         opts.append({
@@ -410,25 +415,9 @@ def dynamic_programming_offloading(
     unallocated_count = len(allocations) - len(completed_tasks)
     deadline_misses = sum(1 for a in completed_tasks if a["status"] == "Missed Deadline")
 
-    edge_used_cpu = sum(
-        t.cpu_required for t, a in zip(tasks, allocations)
-        if a["location"].startswith("Edge")
-    )
-    cloud_used_cpu = sum(
-        t.cpu_required for t, a in zip(tasks, allocations)
-        if a["location"].startswith("Cloud")
-    )
-    uav_used_cpu = sum(
-        t.cpu_required for t, a in zip(tasks, allocations)
-        if a["location"].startswith("UAV")
-    )
-
-    edge_total_cap = sum(e.cpu_capacity for e in edge_list)
-    cloud_total_cap = sum(c.cpu_capacity for c in cloud_list)
-    edge_util = (edge_used_cpu / edge_total_cap * 100.0) if edge_total_cap > 0 else 0.0
-    cloud_util = (cloud_used_cpu / cloud_total_cap * 100.0) if cloud_total_cap > 0 else 0.0
-    uav_total_cap = sum(u.cpu_capacity for u in uav_list)
-    uav_util = (uav_used_cpu / uav_total_cap * 100.0) if uav_total_cap > 0 else 0.0
+    edge_util = _compute_dp_tier_utilization(tasks, allocations, "Edge", edge_list)
+    cloud_util = _compute_dp_tier_utilization(tasks, allocations, "Cloud", cloud_list)
+    uav_util = _compute_dp_tier_utilization(tasks, allocations, "UAV", uav_list)
 
     metrics = {
         "algorithm": "Dynamic Programming",
@@ -441,9 +430,9 @@ def dynamic_programming_offloading(
         "tasks_unallocated": unallocated_count,
         "deadline_misses": deadline_misses,
         "on_time_tasks": len(completed_tasks) - deadline_misses,
-        "edge_cpu_utilization": round(edge_util, 2),
-        "cloud_cpu_utilization": round(cloud_util, 2),
-        "uav_cpu_utilization": round(uav_util, 2),
+        "edge_cpu_utilization": edge_util,
+        "cloud_cpu_utilization": cloud_util,
+        "uav_cpu_utilization": uav_util,
         "dp_states_evaluated": total_states_evaluated,
         "discretization_step": step,
         "is_optimal": True

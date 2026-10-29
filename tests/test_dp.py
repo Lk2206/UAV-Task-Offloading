@@ -190,3 +190,26 @@ def test_dp_caches_dijkstra_routes_and_handles_zero_cpu_task(monkeypatch):
     assert call_count == 1
     assert res.metrics["tasks_completed"] == 2
     assert all(a["location"] == "UAV 1" for a in res)
+
+
+def test_dp_strictly_outperforms_greedy_on_capacity_tradeoff():
+    from algorithms.greedy import greedy_offloading
+
+    uav = UAV(1, cpu_capacity=1.0, max_tasks=1)
+    edge = EdgeServer(1, cpu_capacity=2.0, max_tasks=1, bandwidth=100.0)
+    cloud = CloudServer(1, cpu_capacity=2.0, max_tasks=1, bandwidth=1000.0)
+
+    # Task 1 greedily grabs Cloud (1.08s vs 1.8s on Edge), forcing heavy Task 2 onto slow Edge (81.0s).
+    # Exact DP assigns Task 1 -> Edge (1.8s) and Task 2 -> Cloud (9.0s) for 10.8s total.
+    tasks = [
+        Task(1, 1, "Light", size=10.0, cpu_required=2.0, priority="High", deadline=10.0),
+        Task(2, 1, "Heavy", size=1000.0, cpu_required=2.0, priority="High", deadline=10.0),
+    ]
+
+    greedy_res = greedy_offloading(tasks, [uav], edge, cloud)
+    dp_res = dynamic_programming_offloading(tasks, [uav], edge, cloud, discretization_step=1.0)
+
+    assert [a["location"] for a in greedy_res] == ["Cloud 1", "Edge 1"]
+    assert [a["location"] for a in dp_res] == ["Edge 1", "Cloud 1"]
+    assert dp_res.metrics["total_delay"] == pytest.approx(10.8)
+    assert dp_res.metrics["total_delay"] < greedy_res.metrics["total_delay"]
