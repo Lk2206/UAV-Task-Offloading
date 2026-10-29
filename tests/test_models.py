@@ -74,4 +74,26 @@ def test_float_capacity_precision_and_remaining_properties():
 
     assert edge.remaining_cpu == pytest.approx(0.0)
     assert edge.remaining_slots == 0
+    assert edge.utilization_pct == 100.0
     assert edge.has_capacity(Task(4, 1, "Neg", size=1.0, cpu_required=-0.1, priority="Low", deadline=5.0)) is False
+
+
+def test_task_from_dict_equality_and_deadline_helper():
+    raw = {
+        "task_id": 7,
+        "uav_id": 2,
+        "task_type": "Detection",
+        "size": 120.0,
+        "cpu_required": 2.5,
+        "priority": "High",
+        "deadline": 4.0,
+    }
+    task = Task.from_dict(raw)
+    assert task == Task.from_dict(task.to_dict())
+    assert task.is_deadline_met(4.0) is True
+    assert task.is_deadline_met(4.01) is False
+    assert task.is_deadline_met(float("inf")) is False
+    assert task.is_deadline_met(None) is False
+
+    with pytest.raises(TypeError, match="dictionary"):
+        Task.from_dict(["not", "a", "dict"])

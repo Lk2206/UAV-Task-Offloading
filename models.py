@@ -28,6 +28,13 @@ class _ComputeResourceMixin:
         """Remaining concurrent task slots."""
         return max(0, self.max_tasks - self.current_tasks)
 
+    @property
+    def utilization_pct(self):
+        """CPU utilization percentage in [0, 100]."""
+        if self.cpu_capacity <= 0:
+            return 0.0
+        return round((self.used_cpu / self.cpu_capacity) * 100.0, 2)
+
     def has_capacity(self, task):
         """Check whether this compute node can accept the task."""
         if task is None or not math.isfinite(task.cpu_required) or task.cpu_required < 0:
@@ -90,6 +97,32 @@ class Task:
             "priority": self.priority,
             "deadline": self.deadline
         }
+
+    @classmethod
+    def from_dict(cls, data):
+        """Construct a Task instance from a serialized mapping."""
+        if not isinstance(data, dict):
+            raise TypeError("Task payload must be a dictionary.")
+        return cls(
+            task_id=data["task_id"],
+            uav_id=data["uav_id"],
+            task_type=data["task_type"],
+            size=data["size"],
+            cpu_required=data["cpu_required"],
+            priority=data["priority"],
+            deadline=data["deadline"]
+        )
+
+    def is_deadline_met(self, total_delay):
+        """Return True if total_delay is finite and within the task's deadline."""
+        if total_delay is None or not math.isfinite(float(total_delay)):
+            return False
+        return float(total_delay) <= self.deadline
+
+    def __eq__(self, other):
+        if not isinstance(other, Task):
+            return NotImplemented
+        return self.to_dict() == other.to_dict()
 
     def __str__(self):
         return (
