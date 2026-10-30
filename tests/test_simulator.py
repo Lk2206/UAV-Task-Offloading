@@ -145,3 +145,19 @@ def test_simulator_respects_explicit_empty_custom_tasks():
     assert comp_empty["workload"] == []
     assert comp_empty["results"]["greedy"]["metrics"]["tasks_completed"] == 0
     assert comp_empty["results"]["dp"]["metrics"]["tasks_completed"] == 0
+
+
+def test_simulator_merges_partial_config_and_validates_inputs():
+    sim = Simulator({"num_uavs": 2, "use_benchmark_workload": False})
+    assert len(sim.uavs) == 2
+    assert len(sim.edge_servers) == 1
+    assert len(sim.cloud_servers) == 1
+
+    with pytest.raises(ValueError, match="size_multiplier"):
+        generate_random_workload(num_tasks=2, num_uavs=1, size_multiplier=0)
+
+    with pytest.raises(ValueError, match="cpu_multiplier"):
+        generate_random_workload(num_tasks=2, num_uavs=1, cpu_multiplier=-1.0)
+
+    with pytest.raises(ValueError, match="non-empty string"):
+        sim.run_algorithm(None)

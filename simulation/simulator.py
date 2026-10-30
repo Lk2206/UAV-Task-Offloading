@@ -53,6 +53,10 @@ def generate_random_workload(
         raise ValueError("num_tasks must be nonnegative.")
     if int(num_uavs) < 1:
         raise ValueError("num_uavs must be at least 1.")
+    if float(size_multiplier) <= 0:
+        raise ValueError("size_multiplier must be positive.")
+    if float(cpu_multiplier) <= 0:
+        raise ValueError("cpu_multiplier must be positive.")
 
     rng = random.Random(seed)
     tasks = []
@@ -83,7 +87,10 @@ def generate_random_workload(
 
 class Simulator:
     def __init__(self, config=None):
-        self.config = config or self.get_default_config()
+        merged = self.get_default_config()
+        if config is not None:
+            merged.update(config)
+        self.config = merged
         self.uavs = []
         self.edge_servers = []
         self.cloud_servers = []
@@ -273,6 +280,11 @@ class Simulator:
         Runs a single offloading algorithm on the current or provided tasks.
         Guarantees isolation of resource states.
         """
+        if not isinstance(algorithm_name, str) or not algorithm_name.strip():
+            raise ValueError(
+                "Algorithm name must be a non-empty string. "
+                "Supported offloading algorithms: greedy, dp."
+            )
         source_tasks = custom_tasks if custom_tasks is not None else self.tasks
         tasks_to_run = [t.clone() for t in source_tasks]
         algo = algorithm_name.lower().strip()
@@ -316,6 +328,26 @@ class Simulator:
             "execution_time_ms": exec_time_ms
         }
 
+    @staticmethod
+    def _unsupported_dp_result(reason):
+        """Build a standardized unsupported DP comparison entry."""
+        return {
+            "algorithm": "Dynamic Programming",
+            "status": "unsupported",
+            "reason": reason,
+            "allocations": [],
+            "metrics": {
+                "algorithm": "Dynamic Programming",
+                "status": "Instance too large",
+                "total_delay": None,
+                "mean_delay": None,
+                "tasks_completed": None,
+                "tasks_unallocated": None,
+                "deadline_misses": None,
+                "execution_time_ms": None
+            }
+        }
+
     def compare_all(self, custom_tasks=None):
         """
         Executes Greedy and Dynamic Programming against the identical workload and Dijkstra topology.
@@ -334,42 +366,12 @@ class Simulator:
             try:
                 results["dp"] = self.run_algorithm("dp", tasks_pool)
             except DPInstanceTooLargeError as ex:
-                results["dp"] = {
-                    "algorithm": "Dynamic Programming",
-                    "status": "unsupported",
-                    "reason": str(ex),
-                    "allocations": [],
-                    "metrics": {
-                        "algorithm": "Dynamic Programming",
-                        "status": "Instance too large",
-                        "total_delay": None,
-                        "mean_delay": None,
-                        "tasks_completed": None,
-                        "tasks_unallocated": None,
-                        "deadline_misses": None,
-                        "execution_time_ms": None
-                    }
-                }
+                results["dp"] = self._unsupported_dp_result(str(ex))
         else:
-            results["dp"] = {
-                "algorithm": "Dynamic Programming",
-                "status": "unsupported",
-                "reason": (
-                    f"Instance contains {len(tasks_pool)} tasks (limit: {MAX_RECOMMENDED_TASKS}). "
-                    f"Multidimensional knapsack DP state space O(N * W_E * W_C) grows exponentially."
-                ),
-                "allocations": [],
-                "metrics": {
-                    "algorithm": "Dynamic Programming",
-                    "status": "Instance too large",
-                    "total_delay": None,
-                    "mean_delay": None,
-                    "tasks_completed": None,
-                    "tasks_unallocated": None,
-                    "deadline_misses": None,
-                    "execution_time_ms": None
-                }
-            }
+            results["dp"] = self._unsupported_dp_result(
+                f"Instance contains {len(tasks_pool)} tasks (limit: {MAX_RECOMMENDED_TASKS}). "
+                f"Multidimensional knapsack DP state space O(N * W_E * W_C) grows exponentially."
+            )
 
         # 3. Calculate comparative percentage improvement over Greedy
         greedy_delay = results["greedy"]["metrics"]["total_delay"]

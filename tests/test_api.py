@@ -338,3 +338,21 @@ def test_simulate_handles_null_or_nonstring_algorithm(client):
         res_bad = client.post("/api/simulate", json={"algorithm": bad_algo})
         assert res_bad.status_code == 400
         assert "error" in res_bad.get_json()
+
+
+def test_api_rejects_non_object_body_and_invalid_config_types(client):
+    res_list = client.post("/api/simulate", json=[1, 2, 3])
+    assert res_list.status_code == 400
+    assert "JSON object" in res_list.get_json()["error"]
+
+    res_bool = client.post("/api/environment", json={"config": {"num_uavs": True}})
+    assert res_bool.status_code == 400
+    assert "boolean" in res_bool.get_json()["error"]
+
+    res_bad_tasks = client.post("/api/compare", json={"custom_tasks": "not-a-list"})
+    assert res_bad_tasks.status_code == 400
+    assert "custom_tasks must be a list" in res_bad_tasks.get_json()["error"]
+
+    res_bad_cfg = client.post("/api/environment", json={"config": "not-an-object"})
+    assert res_bad_cfg.status_code == 400
+    assert "config must be a JSON object" in res_bad_cfg.get_json()["error"]

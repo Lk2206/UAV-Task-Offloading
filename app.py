@@ -156,6 +156,41 @@ def _sanitize_json_numbers(obj):
     return obj
 
 
+def _parse_bounded_float(raw_value, field_name, min_value, max_value=None):
+    """Validate and convert a finite float clamped or bounded within [min_value, max_value]."""
+    if isinstance(raw_value, bool):
+        raise ValueError(f"Invalid configuration parameter: {field_name} cannot be a boolean.")
+    val = float(raw_value)
+    if not math.isfinite(val):
+        raise ValueError(f"Invalid configuration parameter: {field_name} must be finite.")
+    val = max(min_value, val)
+    if max_value is not None:
+        val = min(max_value, val)
+    return val
+
+
+def _parse_bounded_int(raw_value, field_name, min_value=None, max_value=None):
+    """Validate and convert an integer parameter, rejecting booleans and non-finite floats."""
+    if isinstance(raw_value, bool):
+        raise ValueError(f"Invalid configuration parameter: {field_name} cannot be a boolean.")
+    val = int(raw_value)
+    if min_value is not None:
+        val = max(min_value, val)
+    if max_value is not None:
+        val = min(max_value, val)
+    return val
+
+
+def _get_json_object():
+    """Return request JSON as a dict, rejecting non-object JSON payloads."""
+    data = request.get_json(silent=True)
+    if data is None:
+        return {}
+    if not isinstance(data, dict):
+        raise ValueError("Request body must be a JSON object.")
+    return data
+
+
 def _parse_positive_float(raw_value, field_name, max_value):
     """Validate and convert a positive finite numeric field bounded by max_value."""
     if isinstance(raw_value, bool):
@@ -169,7 +204,9 @@ def _parse_positive_float(raw_value, field_name, max_value):
 def _parse_simulation_request(data):
     """Parse and validate simulation configuration and optional custom tasks."""
     config = Simulator.get_default_config()
-    if "config" in data and isinstance(data["config"], dict):
+    if "config" in data and data["config"] is not None:
+        if not isinstance(data["config"], dict):
+            raise ValueError("Invalid configuration parameter: config must be a JSON object.")
         incoming = dict(data["config"])
         alias_map = {
             "num_edge_servers": "num_edge",
@@ -182,39 +219,47 @@ def _parse_simulation_request(data):
         config.update(incoming)
 
     try:
-        config["num_uavs"] = max(1, min(10, int(config["num_uavs"])))
-        config["num_tasks"] = max(1, min(50, int(config["num_tasks"])))
-        config["num_edge"] = max(1, min(5, int(config["num_edge"])))
-        config["num_cloud"] = max(1, min(3, int(config["num_cloud"])))
-        config["edge_cpu_capacity"] = max(1.0, float(config["edge_cpu_capacity"]))
-        config["cloud_cpu_capacity"] = max(5.0, float(config["cloud_cpu_capacity"]))
-        config["edge_max_tasks"] = max(1, min(50, int(config.get("edge_max_tasks", 8))))
-        config["cloud_max_tasks"] = max(1, min(100, int(config.get("cloud_max_tasks", 20))))
-        config["uav_max_tasks"] = max(1, min(20, int(config.get("uav_max_tasks", 5))))
-        config["edge_bandwidth"] = max(1.0, float(config.get("edge_bandwidth", 300.0)))
-        config["cloud_bandwidth"] = max(1.0, float(config.get("cloud_bandwidth", 80.0)))
-        config["random_seed"] = int(config.get("random_seed", 42))
-        config["discretization_step"] = max(0.1, min(5.0, float(config.get("discretization_step", 1.0))))
-    except (ValueError, TypeError) as ex:
+        config["num_uavs"] = _parse_bounded_int(config["num_uavs"], "num_uavs", 1, 10)
+        config["num_tasks"] = _parse_bounded_int(config["num_tasks"], "num_tasks", 1, 50)
+        config["num_edge"] = _parse_bounded_int(config["num_edge"], "num_edge", 1, 5)
+        config["num_cloud"] = _parse_bounded_int(config["num_cloud"], "num_cloud", 1, 3)
+        config["edge_cpu_capacity"] = _parse_bounded_float(config["edge_cpu_capacity"], "edge_cpu_capacity", 1.0)
+        config["cloud_cpu_capacity"] = _parse_bounded_float(config["cloud_cpu_capacity"], "cloud_cpu_capacity", 5.0)
+        config["edge_max_tasks"] = _parse_bounded_int(config.get("edge_max_tasks", 8), "edge_max_tasks", 1, 50)
+        config["cloud_max_tasks"] = _parse_bounded_int(config.get("cloud_max_tasks", 20), "cloud_max_tasks", 1, 100)
+        config["uav_max_tasks"] = _parse_bounded_int(config.get("uav_max_tasks", 5), "uav_max_tasks", 1, 20)
+        config["edge_bandwidth"] = _parse_bounded_float(config.get("edge_bandwidth", 300.0), "edge_bandwidth", 1.0)
+        config["cloud_bandwidth"] = _parse_bounded_float(config.get("cloud_bandwidth", 80.0), "cloud_bandwidth", 1.0)
+        config["random_seed"] = _parse_bounded_int(config.get("random_seed", 42), "random_seed")
+        config["discretization_step"] = _parse_bounded_float(
+            config.get("discretization_step", 1.0), "discretization_step", 0.1, 5.0
+        )
+    except ValueError as ex:
+        raise ValueError(str(ex))
+    except TypeError as ex:
         raise ValueError(f"Invalid configuration parameter: {str(ex)}")
 
-    if "custom_uavs" in config and isinstance(config["custom_uavs"], list):
+    if "custom_uavs" in config and config["custom_uavs"] is not None:
+        if not isinstance(config["custom_uavs"], list):
+            raise ValueError("Invalid custom UAV format: custom_uavs must be a list.")
         validated_uavs = []
         try:
             for u in config["custom_uavs"]:
                 validated_uavs.append({
-                    "uav_id": int(u["uav_id"]),
-                    "cpu_capacity": max(0.2, float(u["cpu_capacity"])),
-                    "battery": max(1.0, min(100.0, float(u.get("battery", 80.0)))),
-                    "bandwidth": max(1.0, float(u.get("bandwidth", 12.0))),
-                    "max_tasks": max(1, min(20, int(u.get("max_tasks", 5))))
+                    "uav_id": _parse_bounded_int(u["uav_id"], "uav_id", 1),
+                    "cpu_capacity": _parse_bounded_float(u["cpu_capacity"], "cpu_capacity", 0.2),
+                    "battery": _parse_bounded_float(u.get("battery", 80.0), "battery", 1.0, 100.0),
+                    "bandwidth": _parse_bounded_float(u.get("bandwidth", 12.0), "bandwidth", 1.0),
+                    "max_tasks": _parse_bounded_int(u.get("max_tasks", 5), "max_tasks", 1, 20)
                 })
         except (ValueError, TypeError, KeyError) as ex:
             raise ValueError(f"Invalid custom UAV format: {str(ex)}")
         config["custom_uavs"] = validated_uavs
 
     custom_tasks = None
-    if "custom_tasks" in data and isinstance(data["custom_tasks"], list):
+    if "custom_tasks" in data and data["custom_tasks"] is not None:
+        if not isinstance(data["custom_tasks"], list):
+            raise ValueError("Invalid custom task format: custom_tasks must be a list.")
         try:
             custom_tasks = []
             for t in data["custom_tasks"]:
@@ -223,8 +268,8 @@ def _parse_simulation_request(data):
                 deadline_val = _parse_positive_float(t["deadline"], "deadline", 3600)
                 custom_tasks.append(
                     Task(
-                        task_id=int(t["task_id"]),
-                        uav_id=int(t["uav_id"]),
+                        task_id=_parse_bounded_int(t["task_id"], "task_id", 1),
+                        uav_id=_parse_bounded_int(t["uav_id"], "uav_id", 1),
                         task_type=str(t["task_type"]),
                         size=size_val,
                         cpu_required=cpu_val,
@@ -241,8 +286,8 @@ def _parse_simulation_request(data):
 @app.route("/api/environment", methods=["POST"])
 def get_environment():
     """Returns current UAVs, Edge/Cloud servers, Dijkstra topology, and generated workload."""
-    data = request.get_json(silent=True) or {}
     try:
+        data = _get_json_object()
         config, custom_tasks = _parse_simulation_request(data)
     except ValueError as ex:
         return jsonify({"error": str(ex)}), 400
@@ -264,7 +309,11 @@ def simulate():
             "custom_tasks": [...] (optional)
         }
     """
-    data = request.get_json(silent=True) or {}
+    try:
+        data = _get_json_object()
+    except ValueError as ex:
+        return jsonify({"error": str(ex)}), 400
+
     algo_raw = data.get("algorithm", "greedy")
     if algo_raw is None:
         algo_raw = "greedy"
@@ -315,8 +364,8 @@ def compare():
     """
     Executes all algorithms against the identical workload.
     """
-    data = request.get_json(silent=True) or {}
     try:
+        data = _get_json_object()
         config, custom_tasks = _parse_simulation_request(data)
     except ValueError as ex:
         return jsonify({"error": str(ex)}), 400
