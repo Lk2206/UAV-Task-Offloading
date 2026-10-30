@@ -98,3 +98,35 @@ def test_greedy_empty_workload_and_metrics_flags():
     assert res.metrics["total_delay"] == 0.0
     assert res.metrics["tasks_completed"] == 0
     assert res.metrics["is_optimal"] is False
+
+
+def test_greedy_caches_dijkstra_routes_per_uav(monkeypatch):
+    from algorithms.graph import Graph
+
+    uav = UAV(1, cpu_capacity=1.0, max_tasks=1)
+    edges = [EdgeServer(1, cpu_capacity=10.0, max_tasks=5, bandwidth=300.0),
+             EdgeServer(2, cpu_capacity=10.0, max_tasks=5, bandwidth=300.0)]
+    cloud = CloudServer(1, cpu_capacity=50.0, max_tasks=20, bandwidth=80.0)
+
+    g = Graph()
+    g.add_edge("UAV 1", "Edge 1", 1.0)
+    g.add_edge("UAV 1", "Edge 2", 3.0)
+    g.add_edge("Edge 1", "Cloud 1", 2.0)
+
+    call_count = 0
+    orig_dijkstra = g.dijkstra
+
+    def counting_dijkstra(start, return_paths=False):
+        nonlocal call_count
+        call_count += 1
+        return orig_dijkstra(start, return_paths=return_paths)
+
+    monkeypatch.setattr(g, "dijkstra", counting_dijkstra)
+
+    tasks = [
+        Task(i, 1, f"T{i}", size=10, cpu_required=2.0, priority="High", deadline=10.0)
+        for i in range(1, 5)
+    ]
+    res = greedy_offloading(tasks, [uav], edges, cloud, network=g)
+    assert call_count == 1
+    assert all(r["location"] == "Edge 1" for r in res)

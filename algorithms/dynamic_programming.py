@@ -96,6 +96,21 @@ def dynamic_programming_offloading(
         }
         return AllocationList([], metrics)
 
+    # Discretization and state-bound validation
+    step = float(discretization_step)
+    if step <= 0 or not math.isfinite(step):
+        raise ValueError("discretization_step must be a positive finite number.")
+    if int(max_states) < 1:
+        raise ValueError("max_states must be at least 1.")
+
+    num_tasks = len(tasks)
+    if num_tasks > MAX_RECOMMENDED_TASKS:
+        raise DPInstanceTooLargeError(
+            f"Task count ({num_tasks}) exceeds DP threshold ({MAX_RECOMMENDED_TASKS}). "
+            f"The multidimensional knapsack state space grows exponentially with N. "
+            f"Use Greedy for larger instances."
+        )
+
     uav_list = list(uavs) if isinstance(uavs, (list, tuple)) else [uavs]
     edge_list = list(edge_servers) if isinstance(edge_servers, (list, tuple)) else [edge_servers]
     cloud_list = list(cloud_servers) if isinstance(cloud_servers, (list, tuple)) else [cloud_servers]
@@ -113,15 +128,7 @@ def dynamic_programming_offloading(
     sorted_cloud_ids = sorted(cloud_map.keys())
     cloud_index_map = {cid: idx for idx, cid in enumerate(sorted_cloud_ids)}
 
-    # Discretization and state-bound validation
-    step = float(discretization_step)
-    if step <= 0 or not math.isfinite(step):
-        raise ValueError("discretization_step must be a positive finite number.")
-    if int(max_states) < 1:
-        raise ValueError("max_states must be at least 1.")
-
     # Compute discrete capacity bounds and slot limits
-    num_tasks = len(tasks)
     edge_caps_disc = tuple(
         int(math.floor(edge_map[eid].cpu_capacity / step))
         for eid in sorted_edge_ids
@@ -144,20 +151,14 @@ def dynamic_programming_offloading(
     cloud_track_slots = tuple(cap < num_tasks for cap in cloud_slots_max)
     uav_track_slots = tuple(cap < num_tasks for cap in uav_slots_max)
 
-    if len(tasks) > MAX_RECOMMENDED_TASKS:
-        raise DPInstanceTooLargeError(
-            f"Task count ({len(tasks)}) exceeds DP threshold ({MAX_RECOMMENDED_TASKS}). "
-            f"The multidimensional knapsack state space grows exponentially with N. "
-            f"Use Greedy for larger instances."
-        )
-
     # Precalculate costs and latencies for each task across candidate options
     task_options = []
+    route_cache = {}
     for task in tasks:
         opts = []
         uav_node = f"UAV {task.uav_id}"
         source_uav = uav_map.get(task.uav_id)
-        r_disc = max(1, int(math.ceil((task.cpu_required / step) - 1e-9)))
+        r_disc = 0 if task.cpu_required == 0 else max(1, int(math.ceil((task.cpu_required / step) - 1e-9)))
 
         # Option 1: Local UAV
         if (
@@ -193,7 +194,9 @@ def dynamic_programming_offloading(
             if edge.max_tasks < 1 or task.cpu_required > edge.cpu_capacity:
                 continue
             edge_node = f"Edge {edge.server_id}"
-            edge_latency, edge_path = resolve_network_route(network, uav_node, edge_node)
+            edge_latency, edge_path = resolve_network_route(
+                network, uav_node, edge_node, route_cache=route_cache
+            )
             if edge_latency == float("inf"):
                 continue
 
@@ -224,7 +227,9 @@ def dynamic_programming_offloading(
             if cloud.max_tasks < 1 or task.cpu_required > cloud.cpu_capacity:
                 continue
             cloud_node = f"Cloud {cloud.server_id}"
-            cloud_latency, cloud_path = resolve_network_route(network, uav_node, cloud_node)
+            cloud_latency, cloud_path = resolve_network_route(
+                network, uav_node, cloud_node, route_cache=route_cache
+            )
             if cloud_latency == float("inf"):
                 continue
 

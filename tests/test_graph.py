@@ -85,3 +85,5 @@ def test_dijkstra_distances_only_and_unknown_start():
     dist, path = g.get_shortest_path("Unknown", "B")
     assert dist == float("inf")
     assert path == []
+    assert g.has_node("Unknown") is False
+    assert g.node_count() == 2

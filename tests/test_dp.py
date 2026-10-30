@@ -159,3 +159,34 @@ def test_dp_validates_step_and_state_bounds():
 
     ok = dynamic_programming_offloading(tasks[:1], [uav], edge, cloud, discretization_step=0.5)
     assert ok.metrics["discretization_step"] == 0.5
+
+
+def test_dp_caches_dijkstra_routes_and_handles_zero_cpu_task(monkeypatch):
+    from algorithms.graph import Graph
+
+    uav = UAV(1, cpu_capacity=1.0, max_tasks=5)
+    edge = EdgeServer(1, cpu_capacity=1.0, max_tasks=5, bandwidth=300.0)
+    cloud = CloudServer(1, cpu_capacity=1.0, max_tasks=5, bandwidth=80.0)
+
+    g = Graph()
+    g.add_edge("UAV 1", "Edge 1", 1.0)
+    g.add_edge("Edge 1", "Cloud 1", 2.0)
+
+    call_count = 0
+    orig_dijkstra = g.dijkstra
+
+    def counting_dijkstra(start, return_paths=False):
+        nonlocal call_count
+        call_count += 1
+        return orig_dijkstra(start, return_paths=return_paths)
+
+    monkeypatch.setattr(g, "dijkstra", counting_dijkstra)
+
+    tasks = [
+        Task(1, 1, "Control", size=1, cpu_required=0.0, priority="High", deadline=5.0),
+        Task(2, 1, "Compute", size=1, cpu_required=1.0, priority="High", deadline=5.0),
+    ]
+    res = dynamic_programming_offloading(tasks, [uav], edge, cloud, network=g, discretization_step=1.0)
+    assert call_count == 1
+    assert res.metrics["tasks_completed"] == 2
+    assert all(a["location"] == "UAV 1" for a in res)

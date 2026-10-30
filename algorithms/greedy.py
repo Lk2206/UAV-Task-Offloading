@@ -27,14 +27,25 @@ class AllocationList(list):
         self.metrics = metrics or {}
 
 
-def resolve_network_route(network, source_node, target_node):
+def resolve_network_route(network, source_node, target_node, route_cache=None):
     """
     Resolve network latency and path between source_node and target_node.
+    Uses an optional per-source cache of Dijkstra results to avoid recomputing
+    shortest paths on every task-server pair.
     Returns (float('inf'), []) when network is provided and target is unreachable.
     """
     if network is None:
         return 0.0, [source_node, target_node]
-    dist, path = network.get_shortest_path(source_node, target_node)
+
+    if route_cache is not None:
+        if source_node not in route_cache:
+            route_cache[source_node] = network.dijkstra(source_node, return_paths=True)
+        distances, paths = route_cache[source_node]
+        dist = distances.get(target_node, float("inf"))
+        path = paths.get(target_node, [])
+    else:
+        dist, path = network.get_shortest_path(source_node, target_node)
+
     if dist == float("inf"):
         return float("inf"), []
     return dist, (path if path else [source_node, target_node])
@@ -77,6 +88,7 @@ def greedy_offloading(
         cloud_map = {c.server_id: c for c in cloud_list}
 
     allocations = []
+    route_cache = {}
     total_delay = 0.0
     total_energy = 0.0
     total_tx_delay = 0.0
@@ -112,7 +124,7 @@ def greedy_offloading(
         for edge_id, edge in edge_map.items():
             if edge.has_capacity(task):
                 edge_node = f"Edge {edge.server_id}"
-                latency, path = resolve_network_route(network, uav_node, edge_node)
+                latency, path = resolve_network_route(network, uav_node, edge_node, route_cache=route_cache)
                 if latency == float("inf"):
                     continue
 
@@ -134,7 +146,7 @@ def greedy_offloading(
         for cloud_id, cloud in cloud_map.items():
             if cloud.has_capacity(task):
                 cloud_node = f"Cloud {cloud.server_id}"
-                latency, path = resolve_network_route(network, uav_node, cloud_node)
+                latency, path = resolve_network_route(network, uav_node, cloud_node, route_cache=route_cache)
                 if latency == float("inf"):
                     continue
 

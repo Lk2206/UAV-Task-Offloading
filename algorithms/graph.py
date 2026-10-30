@@ -84,7 +84,11 @@ class Graph:
             paths (optional): dict of {node: [path_nodes]}
         """
         if start not in self.graph:
-            self.add_node(start)
+            distances = {node: float("inf") for node in self.graph}
+            if return_paths:
+                paths = {node: [] for node in self.graph}
+                return distances, paths
+            return distances
 
         # Initialize distances with infinity
         distances = {node: float("inf") for node in self.graph}
