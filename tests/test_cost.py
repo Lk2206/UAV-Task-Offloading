@@ -96,3 +96,18 @@ def test_energy_and_negative_latency_clamping():
     assert e_cost["network_latency"] == 0.0
     # Tx = 8.0s * 1.2W + Idle = 0.4s * 0.2W = 9.68 J
     assert e_cost["uav_energy"] == pytest.approx(8.0 * 1.2 + 0.4 * 0.2)
+
+
+def test_nonfinite_cost_inputs_return_infinity():
+    task = Task(1, 1, "Analytics", size=10.0, cpu_required=2.0, priority="High", deadline=5.0)
+    edge = EdgeServer(1, cpu_capacity=10.0, max_tasks=5, bandwidth=100.0)
+
+    assert calculate_processing_time(task, float("nan")) == float("inf")
+    assert calculate_processing_time(task, float("inf")) == float("inf")
+    assert calculate_transmission_time(10.0, float("nan")) == float("inf")
+    assert calculate_transmission_time(float("inf"), 100.0) == float("inf")
+
+    nan_latency_cost = calculate_edge_cost(task, edge, network_latency=float("nan"))
+    assert nan_latency_cost["total_delay"] == float("inf")
+    assert nan_latency_cost["uav_energy"] == float("inf")
+    assert nan_latency_cost["is_feasible"] is False

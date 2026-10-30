@@ -15,6 +15,8 @@ Equations:
     - Total Delay (s) = Transmission Time + Network Latency + Processing Time
 """
 
+import math
+
 # Power coefficients for energy modeling (Watts)
 P_UAV_COMP = 2.0   # UAV CPU active compute power (W)
 P_UAV_TX = 1.2     # UAV transmission RF power (W)
@@ -29,13 +31,21 @@ def calculate_processing_time(task, computing_capacity):
     Formula:
         Processing Time (s) = Required CPU (GC) / Computing Capacity (GC/s)
     """
-    if computing_capacity is None or computing_capacity <= 0:
+    if (
+        computing_capacity is None
+        or not math.isfinite(computing_capacity)
+        or computing_capacity <= 0
+    ):
         return float("inf")
 
-    if task is None or task.cpu_required < 0:
+    if (
+        task is None
+        or not math.isfinite(task.cpu_required)
+        or task.cpu_required < 0
+    ):
         return float("inf")
 
-    return task.cpu_required / float(computing_capacity)
+    return float(task.cpu_required) / float(computing_capacity)
 
 
 def calculate_transmission_time(task_size_mb, bandwidth_mbps):
@@ -45,10 +55,18 @@ def calculate_transmission_time(task_size_mb, bandwidth_mbps):
     Formula:
         Transmission Time (s) = (Task Size in MB * 8) / Bandwidth in Mbps
     """
-    if bandwidth_mbps is None or bandwidth_mbps <= 0:
+    if (
+        bandwidth_mbps is None
+        or not math.isfinite(bandwidth_mbps)
+        or bandwidth_mbps <= 0
+    ):
         return float("inf")
 
-    if task_size_mb is None or task_size_mb < 0:
+    if (
+        task_size_mb is None
+        or not math.isfinite(task_size_mb)
+        or task_size_mb < 0
+    ):
         return float("inf")
 
     return (float(task_size_mb) * 8.0) / float(bandwidth_mbps)
@@ -107,7 +125,10 @@ def _calculate_remote_server_cost(task, server, tier_label, network_latency=0.0)
 
     processing_time = calculate_processing_time(task, server.cpu_capacity)
     transmission_time = calculate_transmission_time(task.size, server.bandwidth)
-    latency = max(0.0, float(network_latency)) if network_latency != float("inf") else float("inf")
+    if network_latency is None or not math.isfinite(float(network_latency)):
+        latency = float("inf")
+    else:
+        latency = max(0.0, float(network_latency))
 
     if (
         processing_time == float("inf")

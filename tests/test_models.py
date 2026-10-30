@@ -2,6 +2,7 @@
 Unit tests for UAV, Task, EdgeServer, and CloudServer domain models
 """
 
+import pytest
 from models import Task, UAV, EdgeServer, CloudServer
 
 
@@ -58,3 +59,19 @@ def test_edge_and_cloud_server_behavior():
     cloud.allocate(t_ok)
     assert str(cloud).startswith("Cloud 2 |")
     assert cloud.to_dict()["current_tasks"] == 1
+
+
+def test_float_capacity_precision_and_remaining_properties():
+    edge = EdgeServer(1, cpu_capacity=0.3, max_tasks=3, bandwidth=100.0)
+    tasks = [
+        Task(i, 1, "T", size=1.0, cpu_required=0.1, priority="Low", deadline=5.0)
+        for i in range(1, 4)
+    ]
+
+    for task in tasks:
+        assert edge.has_capacity(task) is True
+        edge.allocate(task)
+
+    assert edge.remaining_cpu == pytest.approx(0.0)
+    assert edge.remaining_slots == 0
+    assert edge.has_capacity(Task(4, 1, "Neg", size=1.0, cpu_required=-0.1, priority="Low", deadline=5.0)) is False

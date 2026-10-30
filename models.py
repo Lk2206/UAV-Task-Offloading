@@ -9,7 +9,44 @@ Units:
     - Battery: Percentage (%)
 """
 
-import copy
+import math
+
+
+_CAPACITY_EPS = 1e-9
+
+
+class _ComputeResourceMixin:
+    """Shared CPU and task-slot accounting for UAVs and Edge/Cloud servers."""
+
+    @property
+    def remaining_cpu(self):
+        """Remaining compute capacity in Gigacycles per second."""
+        return max(0.0, self.cpu_capacity - self.used_cpu)
+
+    @property
+    def remaining_slots(self):
+        """Remaining concurrent task slots."""
+        return max(0, self.max_tasks - self.current_tasks)
+
+    def has_capacity(self, task):
+        """Check whether this compute node can accept the task."""
+        if task is None or not math.isfinite(task.cpu_required) or task.cpu_required < 0:
+            return False
+        if self.current_tasks >= self.max_tasks:
+            return False
+        if self.used_cpu + task.cpu_required > self.cpu_capacity + _CAPACITY_EPS:
+            return False
+        return True
+
+    def allocate(self, task):
+        """Allocate compute resources and consume one task slot."""
+        self.used_cpu += task.cpu_required
+        self.current_tasks += 1
+
+    def reset(self):
+        """Reset allocated compute resources and task slots."""
+        self.used_cpu = 0.0
+        self.current_tasks = 0
 
 
 class Task:
@@ -66,7 +103,7 @@ class Task:
         )
 
 
-class UAV:
+class UAV(_ComputeResourceMixin):
     def __init__(
         self,
         uav_id,
@@ -82,24 +119,6 @@ class UAV:
         self.max_tasks = int(max_tasks)
 
         # Dynamic resource usage
-        self.used_cpu = 0.0
-        self.current_tasks = 0
-
-    def has_capacity(self, task):
-        """Check whether the originating UAV can execute the task locally."""
-        if self.current_tasks >= self.max_tasks:
-            return False
-        if self.used_cpu + task.cpu_required > self.cpu_capacity:
-            return False
-        return True
-
-    def allocate(self, task):
-        """Allocate resources on the UAV for local processing."""
-        self.used_cpu += task.cpu_required
-        self.current_tasks += 1
-
-    def reset(self):
-        """Reset allocated resources."""
         self.used_cpu = 0.0
         self.current_tasks = 0
 
@@ -136,7 +155,7 @@ class UAV:
         )
 
 
-class _BaseServer:
+class _BaseServer(_ComputeResourceMixin):
     """Shared resource accounting behavior for Edge and Cloud compute servers."""
 
     _tier_label = "Server"
@@ -148,24 +167,6 @@ class _BaseServer:
         self.bandwidth = float(bandwidth)        # in Mbps
 
         # Dynamic resource usage
-        self.used_cpu = 0.0
-        self.current_tasks = 0
-
-    def has_capacity(self, task):
-        """Check whether server can accept a task."""
-        if self.current_tasks >= self.max_tasks:
-            return False
-        if self.used_cpu + task.cpu_required > self.cpu_capacity:
-            return False
-        return True
-
-    def allocate(self, task):
-        """Allocate resources to a task."""
-        self.used_cpu += task.cpu_required
-        self.current_tasks += 1
-
-    def reset(self):
-        """Reset allocated resources."""
         self.used_cpu = 0.0
         self.current_tasks = 0
 
