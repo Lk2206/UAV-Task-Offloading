@@ -60,6 +60,7 @@ UAV-Task-Offloading/
     ├── test_dp.py              # Dynamic programming correctness tests
     ├── test_graph.py           # Dijkstra & graph validation tests
     ├── test_greedy.py          # Greedy capacity & non-mutation tests
+    ├── test_models.py          # Domain model capacity, clone, and reset tests
     └── test_simulator.py       # Fair workload comparison tests
 ```
 
@@ -77,15 +78,15 @@ When explaining this project to professors, evaluators, or team members:
 
 ### 2. Greedy Heuristic (`algorithms/greedy.py`)
 - **Purpose**: Evaluates candidate locations for each task one-by-one and greedily selects the location with the lowest instantaneous total delay.
-- **Time Complexity**: $\mathcal{O}(N \cdot (E + C))$
-- **Key Detail**: Clones server resources before execution so it never corrupts subsequent runs. If resources run out, it marks tasks as `"Not Allocated"`.
+- **Time Complexity**: $\mathcal{O}(N \cdot (1 + E + C))$
+- **Key Detail**: Clones server resources before execution so it never corrupts subsequent runs. Ignores unreachable servers (`inf` latency) and marks tasks with no feasible capacity as `"Not Allocated"`.
 
 ### 3. Dynamic Programming (`algorithms/dynamic_programming.py`)
 - **Purpose**: Solves the exact global optimum for offloading decisions.
 - **Formulation**: Formulated as a **Multiple-Choice Multidimensional Knapsack Problem (MMKP)**.
-- **State Space**: Tracks discretized CPU capacities consumed at Edge, Cloud, and each UAV: $\text{DP}(i, w_e, w_c, \mathbf{u})$.
+- **State Space**: Tracks discretized CPU capacities and task slot limits across Edge, Cloud, and each UAV: $\text{DP}(i, w_e, w_c, \mathbf{u})$.
 - **Optimality**: Guaranteed mathematically optimal for the discrete model. Backpointers reconstruct the exact chosen locations.
-- **Safety Guard**: Bounded to instances ($N \le 25$) to prevent exponential memory consumption.
+- **Safety Guard**: Bounded to instances ($N \le 25$, `max_states <= 150,000`) to prevent exponential memory consumption.
 
 ---
 
@@ -94,7 +95,7 @@ When explaining this project to professors, evaluators, or team members:
 ### Step 1: Open Terminal (PowerShell or Command Prompt)
 Navigate to the project folder:
 ```powershell
-cd d:\TY\DAA\DAA_CP\UAV-Task-Offloading
+cd UAV-Task-Offloading
 ```
 
 ### Step 2: Set Up Virtual Environment
@@ -134,21 +135,14 @@ python -m pytest -v
 
 ## 5. Web Dashboard Guide for Team Members
 
-When you open **`http://127.0.0.1:5000/`**:
+When you open **`http://127.0.0.1:5000/`**, the multi-view dashboard is backed by `/api/health`, `/api/config`, `/api/environment`, `/api/simulate`, and `/api/compare`:
 
-1. **Top KPI Cards**: Displays active UAV count, total tasks, Edge servers, and Cloud servers.
-2. **Preset Dropdown**: Choose between:
-   - *Academic Benchmark*: Canonical 4-task workload.
-   - *Edge Capacity Stress Test*: Constrains Edge CPU to trigger Cloud offloading.
-   - *Strict Deadlines*: High-load scenario comparing Greedy vs. Exact DP deadline compliance.
-   - *DP Verifiable Small*: Compact 5-task instance for optimal verification.
-3. **Algorithm Buttons**: Click **Greedy Heuristic** or **Exact DP (MMKP)** to simulate dynamic offloading over Dijkstra shortest-latency routes.
-4. **"Compare Greedy vs. Exact DP" Button**: Runs both offloading algorithms on the **exact same workload** and renders 4 comparative Chart.js charts:
-   - Total Completion Delay (lower is better)
-   - Runtime in milliseconds (Greedy speed vs. DP complexity)
-   - Completed Tasks vs. Deadline Misses
-   - CPU Utilization by node
-5. **Interactive Network Canvas**: Shows live visual nodes (UAVs, Edge, Cloud), Dijkstra communication links, and shortest-latency routing paths.
+1. **Overview Dashboard**: Displays active UAVs, tasks, Edge/Cloud servers, key metrics, and live utilization summary.
+2. **UAV & Infrastructure**: Configure fleet size, CPU capacities, Edge/Cloud task slots, bandwidths, and custom UAV parameters.
+3. **Task Management**: Load presets, generate deterministic seeded workloads, or add/edit/delete custom tasks with priority and deadline bounds.
+4. **Algorithm Execution**: Run **Greedy Heuristic** or **Exact DP (MMKP)** and inspect per-task allocation routes and delays.
+5. **Performance Comparison**: Runs both offloading algorithms on the **exact same workload** and renders 4 comparative Chart.js charts (total delay, runtime, completed vs. deadline misses, and CPU utilization).
+6. **Network Visualization**: Shows live visual nodes (UAVs, Edge, Cloud), Dijkstra communication links, and shortest-latency routing paths.
 
 ---
 

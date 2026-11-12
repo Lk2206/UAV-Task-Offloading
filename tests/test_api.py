@@ -312,3 +312,18 @@ def test_rejects_invalid_custom_uavs_and_compare_invalid_tasks(client):
     })
     assert res_cmp.status_code == 400
     assert "error" in res_cmp.get_json()
+
+
+def test_simulate_empty_custom_tasks_and_is_optimal_flags(client):
+    res_empty = client.post("/api/simulate", json={"algorithm": "greedy", "custom_tasks": []})
+    assert res_empty.status_code == 200
+    empty_data = res_empty.get_json()
+    assert empty_data["allocations"] == []
+    assert empty_data["metrics"]["tasks_completed"] == 0
+    assert empty_data["metrics"]["is_optimal"] is False
+
+    res_cmp = client.post("/api/compare", json={"config": {"use_benchmark_workload": True}})
+    assert res_cmp.status_code == 200
+    cmp_data = res_cmp.get_json()
+    assert cmp_data["results"]["greedy"]["metrics"]["is_optimal"] is False
+    assert cmp_data["results"]["dp"]["metrics"]["is_optimal"] is True
