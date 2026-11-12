@@ -273,7 +273,8 @@ class Simulator:
         Runs a single offloading algorithm on the current or provided tasks.
         Guarantees isolation of resource states.
         """
-        tasks_to_run = [t.clone() for t in (custom_tasks or self.tasks)]
+        source_tasks = custom_tasks if custom_tasks is not None else self.tasks
+        tasks_to_run = [t.clone() for t in source_tasks]
         algo = algorithm_name.lower().strip()
 
         start_time = time.perf_counter()
@@ -320,7 +321,8 @@ class Simulator:
         Executes Greedy and Dynamic Programming against the identical workload and Dijkstra topology.
         Calculates fair performance comparisons.
         """
-        tasks_pool = [t.clone() for t in (custom_tasks or self.tasks)]
+        source_tasks = custom_tasks if custom_tasks is not None else self.tasks
+        tasks_pool = [t.clone() for t in source_tasks]
         results = {}
 
         # 1. Run Greedy offloading heuristic

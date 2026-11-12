@@ -132,3 +132,16 @@ def test_generate_random_workload_validates_bounds():
         generate_random_workload(num_tasks=4, num_uavs=0)
 
     assert generate_random_workload(num_tasks=0, num_uavs=2) == []
+
+
+def test_simulator_respects_explicit_empty_custom_tasks():
+    sim = Simulator()
+    greedy_empty = sim.run_algorithm("greedy", custom_tasks=[])
+    dp_empty = sim.run_algorithm("dp", custom_tasks=[])
+    comp_empty = sim.compare_all(custom_tasks=[])
+
+    assert greedy_empty["allocations"] == []
+    assert dp_empty["allocations"] == []
+    assert comp_empty["workload"] == []
+    assert comp_empty["results"]["greedy"]["metrics"]["tasks_completed"] == 0
+    assert comp_empty["results"]["dp"]["metrics"]["tasks_completed"] == 0

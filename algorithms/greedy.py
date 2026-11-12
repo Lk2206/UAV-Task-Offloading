@@ -229,7 +229,8 @@ def greedy_offloading(
         "on_time_tasks": allocated_count - deadline_misses,
         "edge_cpu_utilization": round(edge_util, 2),
         "cloud_cpu_utilization": round(cloud_util, 2),
-        "uav_cpu_utilization": round(uav_util, 2)
+        "uav_cpu_utilization": round(uav_util, 2),
+        "is_optimal": False
     }
 
     return AllocationList(allocations, metrics)

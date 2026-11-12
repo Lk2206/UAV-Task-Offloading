@@ -86,3 +86,15 @@ def test_greedy_unreachable_network_node_is_infeasible():
     locations = [r["location"] for r in results]
     assert "Cloud 1" not in locations
     assert locations == ["Edge 1", "Not Allocated"]
+
+
+def test_greedy_empty_workload_and_metrics_flags():
+    uav = UAV(1, cpu_capacity=2.0)
+    edge = EdgeServer(1, cpu_capacity=10.0, max_tasks=5, bandwidth=300.0)
+    cloud = CloudServer(1, cpu_capacity=50.0, max_tasks=20, bandwidth=80.0)
+
+    res = greedy_offloading([], [uav], edge, cloud)
+    assert list(res) == []
+    assert res.metrics["total_delay"] == 0.0
+    assert res.metrics["tasks_completed"] == 0
+    assert res.metrics["is_optimal"] is False
