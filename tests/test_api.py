@@ -327,3 +327,14 @@ def test_simulate_empty_custom_tasks_and_is_optimal_flags(client):
     cmp_data = res_cmp.get_json()
     assert cmp_data["results"]["greedy"]["metrics"]["is_optimal"] is False
     assert cmp_data["results"]["dp"]["metrics"]["is_optimal"] is True
+
+
+def test_simulate_handles_null_or_nonstring_algorithm(client):
+    res_null = client.post("/api/simulate", json={"algorithm": None})
+    assert res_null.status_code == 200
+    assert res_null.get_json()["metrics"]["is_optimal"] is False
+
+    for bad_algo in [123, "", "   "]:
+        res_bad = client.post("/api/simulate", json={"algorithm": bad_algo})
+        assert res_bad.status_code == 400
+        assert "error" in res_bad.get_json()

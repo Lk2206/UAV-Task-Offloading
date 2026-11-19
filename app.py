@@ -265,7 +265,12 @@ def simulate():
         }
     """
     data = request.get_json(silent=True) or {}
-    algo_key = data.get("algorithm", "greedy").lower().strip()
+    algo_raw = data.get("algorithm", "greedy")
+    if algo_raw is None:
+        algo_raw = "greedy"
+    if not isinstance(algo_raw, str) or not algo_raw.strip():
+        return jsonify({"error": "Algorithm must be a non-empty string ('greedy' or 'dp')."}), 400
+    algo_key = algo_raw.lower().strip()
 
     try:
         config, custom_tasks = _parse_simulation_request(data)
