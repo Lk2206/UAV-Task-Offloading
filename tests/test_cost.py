@@ -7,6 +7,7 @@ from models import Task, UAV, EdgeServer, CloudServer
 from cost import (
     calculate_processing_time,
     calculate_transmission_time,
+    calculate_server_energy,
     calculate_uav_cost,
     calculate_edge_cost,
     calculate_cloud_cost
@@ -111,3 +112,14 @@ def test_nonfinite_cost_inputs_return_infinity():
     assert nan_latency_cost["total_delay"] == float("inf")
     assert nan_latency_cost["uav_energy"] == float("inf")
     assert nan_latency_cost["is_feasible"] is False
+
+
+def test_none_task_and_server_energy_calculation():
+    uav = UAV(1, cpu_capacity=2.0)
+    edge = EdgeServer(1, cpu_capacity=10.0, max_tasks=5, bandwidth=100.0)
+
+    assert calculate_uav_cost(None, uav)["is_feasible"] is False
+    assert calculate_edge_cost(None, edge)["is_feasible"] is False
+    assert calculate_server_energy(2.0) == pytest.approx(100.0)
+    assert calculate_server_energy(-1.0) == float("inf")
+    assert calculate_server_energy(float("inf")) == float("inf")

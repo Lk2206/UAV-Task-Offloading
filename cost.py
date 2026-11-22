@@ -72,21 +72,35 @@ def calculate_transmission_time(task_size_mb, bandwidth_mbps):
     return (float(task_size_mb) * 8.0) / float(bandwidth_mbps)
 
 
+def _infeasible_cost_result(location, local=False):
+    """Build an infeasible cost breakdown dictionary for a missing target or invalid task."""
+    return {
+        "location": location,
+        "processing_time": float("inf"),
+        "transmission_time": 0.0 if local else float("inf"),
+        "network_latency": 0.0 if local else float("inf"),
+        "total_delay": float("inf"),
+        "uav_energy": float("inf"),
+        "is_feasible": False
+    }
+
+
+def calculate_server_energy(processing_time):
+    """Calculate Edge/Cloud server compute energy (Joules) for a given processing time."""
+    if processing_time is None or not math.isfinite(processing_time) or processing_time < 0:
+        return float("inf")
+    return P_SERVER_COMP * float(processing_time)
+
+
 def calculate_uav_cost(task, uav):
     """
     Calculate cost for local UAV execution.
     Transmission time and network latency are zero for local execution.
     """
     if uav is None:
-        return {
-            "location": "UAV Unknown",
-            "processing_time": float("inf"),
-            "transmission_time": 0.0,
-            "network_latency": 0.0,
-            "total_delay": float("inf"),
-            "uav_energy": float("inf"),
-            "is_feasible": False
-        }
+        return _infeasible_cost_result("UAV Unknown", local=True)
+    if task is None:
+        return _infeasible_cost_result(f"UAV {uav.uav_id}", local=True)
 
     processing_time = calculate_processing_time(task, uav.cpu_capacity)
     transmission_time = 0.0
@@ -113,15 +127,9 @@ def calculate_uav_cost(task, uav):
 def _calculate_remote_server_cost(task, server, tier_label, network_latency=0.0):
     """Shared cost, delay, and UAV energy calculation for Edge and Cloud offloading."""
     if server is None:
-        return {
-            "location": f"{tier_label} Unknown",
-            "processing_time": float("inf"),
-            "transmission_time": float("inf"),
-            "network_latency": float("inf"),
-            "total_delay": float("inf"),
-            "uav_energy": float("inf"),
-            "is_feasible": False
-        }
+        return _infeasible_cost_result(f"{tier_label} Unknown")
+    if task is None:
+        return _infeasible_cost_result(f"{tier_label} {server.server_id}")
 
     processing_time = calculate_processing_time(task, server.cpu_capacity)
     transmission_time = calculate_transmission_time(task.size, server.bandwidth)
