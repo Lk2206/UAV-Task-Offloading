@@ -161,3 +161,17 @@ def test_simulator_merges_partial_config_and_validates_inputs():
 
     with pytest.raises(ValueError, match="non-empty string"):
         sim.run_algorithm(None)
+
+
+def test_simulator_validates_node_counts_and_summarizes_workload():
+    for key in ("num_uavs", "num_edge", "num_cloud"):
+        with pytest.raises(ValueError, match=key):
+            Simulator({key: 0})
+
+    sim = Simulator()
+    summary = sim.get_workload_summary()
+    assert summary["task_count"] == 4
+    assert summary["total_size_mb"] == 1650.0
+    assert summary["total_cpu_gc"] == 13.0
+    assert summary["priority_counts"] == {"High": 2, "Medium": 1, "Low": 1}
+    assert sim.get_workload_summary(custom_tasks=[])["task_count"] == 0

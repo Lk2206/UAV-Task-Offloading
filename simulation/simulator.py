@@ -123,6 +123,12 @@ class Simulator:
         """Constructs computing nodes and network graph."""
         cfg = custom_config or self.config
 
+        for key in ("num_uavs", "num_edge", "num_cloud"):
+            if int(cfg[key]) < 1:
+                raise ValueError(f"{key} must be at least 1.")
+        if int(cfg["num_tasks"]) < 0:
+            raise ValueError("num_tasks must be nonnegative.")
+
         # 1. Instantiate UAVs
         self.uavs = []
         uav_capacities = [2.0, 3.0, 2.5, 2.8, 3.2]
@@ -262,6 +268,22 @@ class Simulator:
             "nodes": nodes,
             "edges": edges,
             "dijkstra_routes": dijkstra_routes
+        }
+
+    def get_workload_summary(self, custom_tasks=None):
+        """Return aggregate demand and priority breakdown for the active or custom workload."""
+        tasks_list = custom_tasks if custom_tasks is not None else self.tasks
+        priority_counts = {"High": 0, "Medium": 0, "Low": 0}
+        for task in tasks_list:
+            if task.priority in priority_counts:
+                priority_counts[task.priority] += 1
+            else:
+                priority_counts[task.priority] = priority_counts.get(task.priority, 0) + 1
+        return {
+            "task_count": len(tasks_list),
+            "total_size_mb": round(sum(t.size for t in tasks_list), 2),
+            "total_cpu_gc": round(sum(t.cpu_required for t in tasks_list), 2),
+            "priority_counts": priority_counts
         }
 
     def get_environment_snapshot(self, custom_tasks=None):
