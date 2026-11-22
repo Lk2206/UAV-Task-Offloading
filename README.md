@@ -125,6 +125,7 @@ UAV-Task-Offloading/
 │   ├── test_dp.py                # Exact DP recurrence, base cases, and threshold guards
 │   ├── test_graph.py             # Dijkstra, negative weight validation, and path checks
 │   ├── test_greedy.py            # Greedy feasibility, capacity constraints, non-mutation
+│   ├── test_main.py              # Standalone CLI entry-point smoke tests
 │   ├── test_models.py            # Domain model capacity, clone, and reset checks
 │   └── test_simulator.py         # Workload generator seeds and benchmark comparisons
 ├── app.py                        # Flask backend web application

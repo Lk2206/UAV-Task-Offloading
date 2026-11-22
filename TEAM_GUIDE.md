@@ -60,6 +60,7 @@ UAV-Task-Offloading/
     ├── test_dp.py              # Dynamic programming correctness tests
     ├── test_graph.py           # Dijkstra & graph validation tests
     ├── test_greedy.py          # Greedy capacity & non-mutation tests
+    ├── test_main.py            # Standalone CLI demonstration smoke tests
     ├── test_models.py          # Domain model capacity, clone, and reset tests
     └── test_simulator.py       # Fair workload comparison tests
 ```
