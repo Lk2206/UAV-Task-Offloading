@@ -378,3 +378,18 @@ def test_api_dp_limit_and_task_entry_validation(client):
     })
     assert res_bad_flag.status_code == 400
     assert "boolean" in res_bad_flag.get_json()["error"]
+
+
+def test_api_environment_workload_summary_and_custom_uav_validation(client):
+    res_env = client.post("/api/environment", json={"config": {"use_benchmark_workload": True}})
+    assert res_env.status_code == 200
+    summary = res_env.get_json()["workload_summary"]
+    assert summary["task_count"] == 4
+    assert summary["total_cpu_gc"] == 13.0
+    assert summary["priority_counts"] == {"High": 2, "Medium": 1, "Low": 1}
+
+    res_bad_uav = client.post("/api/environment", json={
+        "config": {"custom_uavs": ["not-an-object"]}
+    })
+    assert res_bad_uav.status_code == 400
+    assert "JSON object" in res_bad_uav.get_json()["error"]

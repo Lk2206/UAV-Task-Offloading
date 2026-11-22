@@ -252,6 +252,8 @@ def _parse_simulation_request(data):
         validated_uavs = []
         try:
             for u in config["custom_uavs"]:
+                if not isinstance(u, dict):
+                    raise ValueError("each UAV override must be a JSON object.")
                 validated_uavs.append({
                     "uav_id": _parse_bounded_int(u["uav_id"], "uav_id", 1),
                     "cpu_capacity": _parse_bounded_float(u["cpu_capacity"], "cpu_capacity", 0.2),
@@ -304,6 +306,7 @@ def get_environment():
 
     sim = Simulator(config)
     snapshot = sim.get_environment_snapshot(custom_tasks=custom_tasks)
+    snapshot["workload_summary"] = sim.get_workload_summary(custom_tasks=custom_tasks)
     snapshot["config"] = config
     return jsonify(_sanitize_json_numbers(snapshot))
 
