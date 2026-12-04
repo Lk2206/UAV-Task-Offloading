@@ -37,7 +37,7 @@ from cost import (
     calculate_edge_cost,
     calculate_cloud_cost
 )
-from algorithms.greedy import AllocationList
+from algorithms.greedy import AllocationList, resolve_network_route
 
 # Penalty for leaving a task unallocated (seconds)
 UNALLOCATED_PENALTY = 1000.0
@@ -81,6 +81,9 @@ def dynamic_programming_offloading(
             "algorithm": "Dynamic Programming",
             "total_delay": 0.0,
             "mean_delay": 0.0,
+            "total_tx_delay": 0.0,
+            "total_proc_delay": 0.0,
+            "total_energy": 0.0,
             "tasks_completed": 0,
             "tasks_unallocated": 0,
             "deadline_misses": 0,
@@ -115,7 +118,8 @@ def dynamic_programming_offloading(
     if step <= 0:
         raise ValueError("discretization_step must be positive.")
 
-    # Compute discrete capacity bounds
+    # Compute discrete capacity bounds and slot limits
+    num_tasks = len(tasks)
     edge_caps_disc = tuple(
         int(math.floor(edge_map[eid].cpu_capacity / step))
         for eid in sorted_edge_ids
@@ -128,6 +132,15 @@ def dynamic_programming_offloading(
         int(math.floor(uav_map[uid].cpu_capacity / step))
         for uid in sorted_uav_ids
     )
+
+    edge_slots_max = tuple(edge_map[eid].max_tasks for eid in sorted_edge_ids)
+    cloud_slots_max = tuple(cloud_map[cid].max_tasks for cid in sorted_cloud_ids)
+    uav_slots_max = tuple(uav_map[uid].max_tasks for uid in sorted_uav_ids)
+
+    # Track slot usage in DP state only when max_tasks can actually bind (< num_tasks)
+    edge_track_slots = tuple(cap < num_tasks for cap in edge_slots_max)
+    cloud_track_slots = tuple(cap < num_tasks for cap in cloud_slots_max)
+    uav_track_slots = tuple(cap < num_tasks for cap in uav_slots_max)
 
     if len(tasks) > MAX_RECOMMENDED_TASKS:
         raise DPInstanceTooLargeError(
@@ -178,12 +191,9 @@ def dynamic_programming_offloading(
             if edge.max_tasks < 1 or task.cpu_required > edge.cpu_capacity:
                 continue
             edge_node = f"Edge {edge.server_id}"
-            edge_latency = 0.0
-            edge_path = [uav_node, edge_node]
-            if network is not None:
-                dist, p = network.get_shortest_path(uav_node, edge_node)
-                edge_latency = dist if dist != float("inf") else 0.0
-                edge_path = p if p else edge_path
+            edge_latency, edge_path = resolve_network_route(network, uav_node, edge_node)
+            if edge_latency == float("inf"):
+                continue
 
             e_cost = calculate_edge_cost(task, edge, network_latency=edge_latency)
             if e_cost["total_delay"] != float("inf"):
@@ -212,12 +222,9 @@ def dynamic_programming_offloading(
             if cloud.max_tasks < 1 or task.cpu_required > cloud.cpu_capacity:
                 continue
             cloud_node = f"Cloud {cloud.server_id}"
-            cloud_latency = 0.0
-            cloud_path = [uav_node, cloud_node]
-            if network is not None:
-                dist, p = network.get_shortest_path(uav_node, cloud_node)
-                cloud_latency = dist if dist != float("inf") else 0.0
-                cloud_path = p if p else cloud_path
+            cloud_latency, cloud_path = resolve_network_route(network, uav_node, cloud_node)
+            if cloud_latency == float("inf"):
+                continue
 
             c_cost = calculate_cloud_cost(task, cloud, network_latency=cloud_latency)
             if c_cost["total_delay"] != float("inf"):
@@ -262,11 +269,35 @@ def dynamic_programming_offloading(
 
         task_options.append(opts)
 
-    # Initial state: 0 edge used, 0 cloud used, 0 uav used
+    def _advance_resource(used_cpu, used_slots, idx, cpu_req, cap_cpu, track_slot, max_slots):
+        if idx is None:
+            return used_cpu, used_slots
+        new_cpu_val = used_cpu[idx] + cpu_req
+        if new_cpu_val > cap_cpu[idx]:
+            return None
+        new_cpu = list(used_cpu)
+        new_cpu[idx] = new_cpu_val
+        if track_slot[idx]:
+            new_slot_val = used_slots[idx] + 1
+            if new_slot_val > max_slots[idx]:
+                return None
+            new_slots = list(used_slots)
+            new_slots[idx] = new_slot_val
+            return tuple(new_cpu), tuple(new_slots)
+        return tuple(new_cpu), used_slots
+
+    # Initial state: 0 CPU and 0 task slots used per Edge, Cloud, and UAV
     initial_edge_state = tuple(0 for _ in sorted_edge_ids)
     initial_cloud_state = tuple(0 for _ in sorted_cloud_ids)
     initial_uav_state = tuple(0 for _ in sorted_uav_ids)
-    initial_state = (initial_edge_state, initial_cloud_state, initial_uav_state)
+    initial_state = (
+        initial_edge_state,
+        initial_cloud_state,
+        initial_uav_state,
+        initial_edge_state,
+        initial_cloud_state,
+        initial_uav_state,
+    )
 
     # dp_table maps state -> (min_total_cost, parent_state, choice_dict)
     current_dp = {initial_state: (0.0, None, None)}
@@ -276,46 +307,35 @@ def dynamic_programming_offloading(
     for t_idx, task in enumerate(tasks):
         next_dp = {}
         for state, (cost_so_far, _, _) in current_dp.items():
-            e_used, c_used, u_used = state
+            e_used, c_used, u_used, e_slots, c_slots, u_slots = state
 
             for opt in task_options[t_idx]:
-                # Check edge capacity
-                if opt["edge_idx"] is not None:
-                    e_idx = opt["edge_idx"]
-                    new_e_val = e_used[e_idx] + opt["r_edge"]
-                    if new_e_val > edge_caps_disc[e_idx]:
-                        continue
-                    new_e = list(e_used)
-                    new_e[e_idx] = new_e_val
-                    new_e = tuple(new_e)
-                else:
-                    new_e = e_used
+                res_e = _advance_resource(
+                    e_used, e_slots, opt["edge_idx"], opt["r_edge"],
+                    edge_caps_disc, edge_track_slots, edge_slots_max
+                )
+                if res_e is None:
+                    continue
 
-                # Check cloud capacity
-                if opt["cloud_idx"] is not None:
-                    c_idx = opt["cloud_idx"]
-                    new_c_val = c_used[c_idx] + opt["r_cloud"]
-                    if new_c_val > cloud_caps_disc[c_idx]:
-                        continue
-                    new_c = list(c_used)
-                    new_c[c_idx] = new_c_val
-                    new_c = tuple(new_c)
-                else:
-                    new_c = c_used
+                res_c = _advance_resource(
+                    c_used, c_slots, opt["cloud_idx"], opt["r_cloud"],
+                    cloud_caps_disc, cloud_track_slots, cloud_slots_max
+                )
+                if res_c is None:
+                    continue
 
-                # Check UAV capacity
-                if opt["uav_idx"] is not None:
-                    u_idx = opt["uav_idx"]
-                    new_u_val = u_used[u_idx] + opt["r_uav"]
-                    if new_u_val > uav_caps_disc[u_idx]:
-                        continue
-                    new_u = list(u_used)
-                    new_u[u_idx] = new_u_val
-                    new_u = tuple(new_u)
-                else:
-                    new_u = u_used
+                res_u = _advance_resource(
+                    u_used, u_slots, opt["uav_idx"], opt["r_uav"],
+                    uav_caps_disc, uav_track_slots, uav_slots_max
+                )
+                if res_u is None:
+                    continue
 
-                new_state = (new_e, new_c, new_u)
+                new_e, new_e_slots = res_e
+                new_c, new_c_slots = res_c
+                new_u, new_u_slots = res_u
+
+                new_state = (new_e, new_c, new_u, new_e_slots, new_c_slots, new_u_slots)
                 new_cost = cost_so_far + opt["cost"]
 
                 if new_state not in next_dp or new_cost < next_dp[new_state][0]:
@@ -342,6 +362,8 @@ def dynamic_programming_offloading(
     reversed_allocations = []
     total_delay = 0.0
     total_energy = 0.0
+    total_tx_delay = 0.0
+    total_proc_delay = 0.0
     curr_state = best_final_state
     for t_idx in range(len(tasks) - 1, -1, -1):
         cost_so_far, prev_state, choice = history[t_idx][curr_state]
@@ -354,6 +376,8 @@ def dynamic_programming_offloading(
         if is_allocated:
             total_delay += delay_val
             total_energy += choice["energy"]
+            total_tx_delay += choice["tx_delay"]
+            total_proc_delay += choice["proc_delay"]
 
         reversed_allocations.append({
             "task_id": task.task_id,
@@ -403,6 +427,8 @@ def dynamic_programming_offloading(
         "algorithm": "Dynamic Programming",
         "total_delay": round(total_delay, 4),
         "mean_delay": round(total_delay / len(completed_tasks), 4) if completed_tasks else 0.0,
+        "total_tx_delay": round(total_tx_delay, 4),
+        "total_proc_delay": round(total_proc_delay, 4),
         "total_energy": round(total_energy, 4),
         "tasks_completed": len(completed_tasks),
         "tasks_unallocated": unallocated_count,

@@ -64,3 +64,25 @@ def test_greedy_does_not_mutate_original_resource_states():
     assert cloud.used_cpu == 0.0
     assert cloud.current_tasks == 0
     assert uav.used_cpu == 0.0
+
+
+def test_greedy_unreachable_network_node_is_infeasible():
+    from algorithms.graph import Graph
+
+    uav = UAV(1, cpu_capacity=1.0, max_tasks=1)
+    edge = EdgeServer(1, cpu_capacity=10.0, max_tasks=1, bandwidth=300.0)
+    cloud = CloudServer(1, cpu_capacity=50.0, max_tasks=5, bandwidth=80.0)
+
+    g = Graph()
+    g.add_edge("UAV 1", "Edge 1", 1.5)
+    g.add_node("Cloud 1")  # Unreachable from UAV 1
+
+    tasks = [
+        Task(1, 1, "T1", size=10, cpu_required=2.0, priority="High", deadline=10.0),
+        Task(2, 1, "T2", size=10, cpu_required=2.0, priority="High", deadline=10.0),
+    ]
+
+    results = greedy_offloading(tasks, [uav], edge, cloud, network=g)
+    locations = [r["location"] for r in results]
+    assert "Cloud 1" not in locations
+    assert locations == ["Edge 1", "Not Allocated"]

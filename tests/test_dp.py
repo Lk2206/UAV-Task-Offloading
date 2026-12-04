@@ -91,3 +91,49 @@ def test_dp_rejects_excessively_large_instances():
 
     with pytest.raises(DPInstanceTooLargeError, match="exceeds DP threshold"):
         dynamic_programming_offloading(tasks, [uav], edge, cloud)
+
+
+def test_dp_enforces_max_tasks_slot_limit():
+    uav = UAV(1, cpu_capacity=1.0, max_tasks=1)
+    edge = EdgeServer(1, cpu_capacity=10.0, max_tasks=1, bandwidth=300.0)
+    cloud = CloudServer(1, cpu_capacity=50.0, max_tasks=1, bandwidth=80.0)
+
+    # All 3 tasks fit within Edge+Cloud CPU capacity, but max_tasks=1 allows at most 1 on Edge and 1 on Cloud
+    tasks = [
+        Task(i, 1, f"Task{i}", size=10, cpu_required=2.0, priority="High", deadline=10.0)
+        for i in range(1, 4)
+    ]
+
+    res = dynamic_programming_offloading(tasks, [uav], edge, cloud, discretization_step=1.0)
+    locations = [a["location"] for a in res]
+    assert locations.count("Edge 1") <= 1
+    assert locations.count("Cloud 1") <= 1
+    assert locations.count("Not Allocated") == 1
+    assert res.metrics["tasks_completed"] == 2
+    assert res.metrics["tasks_unallocated"] == 1
+
+
+def test_dp_unreachable_network_node_is_infeasible():
+    from algorithms.graph import Graph
+
+    uav = UAV(1, cpu_capacity=1.0, max_tasks=1)
+    edge = EdgeServer(1, cpu_capacity=10.0, max_tasks=5, bandwidth=300.0)
+    cloud = CloudServer(1, cpu_capacity=50.0, max_tasks=5, bandwidth=80.0)
+
+    g = Graph()
+    g.add_node("UAV 1")
+    g.add_edge("UAV 1", "Edge 1", 1.5)
+    g.add_node("Cloud 1")  # Disconnected from UAV 1 and Edge 1
+
+    # Two 2.0 GC tasks: UAV 1 cannot run locally, Edge fits both, Cloud is unreachable
+    tasks = [
+        Task(1, 1, "T1", size=10, cpu_required=2.0, priority="High", deadline=10.0),
+        Task(2, 1, "T2", size=10, cpu_required=2.0, priority="High", deadline=10.0),
+    ]
+    edge.max_tasks = 1  # Force second task to need Cloud or remain unallocated
+
+    res = dynamic_programming_offloading(tasks, [uav], edge, cloud, network=g, discretization_step=1.0)
+    locations = [a["location"] for a in res]
+    assert "Cloud 1" not in locations
+    assert locations.count("Edge 1") == 1
+    assert locations.count("Not Allocated") == 1
