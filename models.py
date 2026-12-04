@@ -136,14 +136,12 @@ class UAV:
         )
 
 
-class EdgeServer:
-    def __init__(
-        self,
-        server_id,
-        cpu_capacity,
-        max_tasks,
-        bandwidth
-    ):
+class _BaseServer:
+    """Shared resource accounting behavior for Edge and Cloud compute servers."""
+
+    _tier_label = "Server"
+
+    def __init__(self, server_id, cpu_capacity, max_tasks, bandwidth):
         self.server_id = int(server_id)
         self.cpu_capacity = float(cpu_capacity)  # in GC/s
         self.max_tasks = int(max_tasks)
@@ -154,7 +152,7 @@ class EdgeServer:
         self.current_tasks = 0
 
     def has_capacity(self, task):
-        """Check whether Edge server can accept a task."""
+        """Check whether server can accept a task."""
         if self.current_tasks >= self.max_tasks:
             return False
         if self.used_cpu + task.cpu_required > self.cpu_capacity:
@@ -172,8 +170,8 @@ class EdgeServer:
         self.current_tasks = 0
 
     def clone(self):
-        """Deep copy EdgeServer state."""
-        cloned = EdgeServer(
+        """Deep copy server state."""
+        cloned = self.__class__(
             self.server_id,
             self.cpu_capacity,
             self.max_tasks,
@@ -195,7 +193,7 @@ class EdgeServer:
 
     def __str__(self):
         return (
-            f"Edge {self.server_id} | "
+            f"{self._tier_label} {self.server_id} | "
             f"CPU: {self.cpu_capacity} GC/s | "
             f"Used CPU: {self.used_cpu} GC/s | "
             f"Tasks: {self.current_tasks}/{self.max_tasks} | "
@@ -203,68 +201,9 @@ class EdgeServer:
         )
 
 
-class CloudServer:
-    def __init__(
-        self,
-        server_id,
-        cpu_capacity,
-        max_tasks,
-        bandwidth
-    ):
-        self.server_id = int(server_id)
-        self.cpu_capacity = float(cpu_capacity)  # in GC/s
-        self.max_tasks = int(max_tasks)
-        self.bandwidth = float(bandwidth)        # in Mbps
+class EdgeServer(_BaseServer):
+    _tier_label = "Edge"
 
-        # Dynamic resource usage
-        self.used_cpu = 0.0
-        self.current_tasks = 0
 
-    def has_capacity(self, task):
-        """Check whether Cloud can accept a task."""
-        if self.current_tasks >= self.max_tasks:
-            return False
-        if self.used_cpu + task.cpu_required > self.cpu_capacity:
-            return False
-        return True
-
-    def allocate(self, task):
-        """Allocate resources to a task."""
-        self.used_cpu += task.cpu_required
-        self.current_tasks += 1
-
-    def reset(self):
-        """Reset allocated resources."""
-        self.used_cpu = 0.0
-        self.current_tasks = 0
-
-    def clone(self):
-        """Deep copy CloudServer state."""
-        cloned = CloudServer(
-            self.server_id,
-            self.cpu_capacity,
-            self.max_tasks,
-            self.bandwidth
-        )
-        cloned.used_cpu = self.used_cpu
-        cloned.current_tasks = self.current_tasks
-        return cloned
-
-    def to_dict(self):
-        return {
-            "server_id": self.server_id,
-            "cpu_capacity": self.cpu_capacity,
-            "max_tasks": self.max_tasks,
-            "bandwidth": self.bandwidth,
-            "used_cpu": self.used_cpu,
-            "current_tasks": self.current_tasks
-        }
-
-    def __str__(self):
-        return (
-            f"Cloud {self.server_id} | "
-            f"CPU: {self.cpu_capacity} GC/s | "
-            f"Used CPU: {self.used_cpu} GC/s | "
-            f"Tasks: {self.current_tasks}/{self.max_tasks} | "
-            f"Bandwidth: {self.bandwidth} Mbps"
-        )
+class CloudServer(_BaseServer):
+    _tier_label = "Cloud"

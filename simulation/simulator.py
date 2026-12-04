@@ -98,6 +98,7 @@ class Simulator:
             "cloud_cpu_capacity": 50.0,# GC/s
             "edge_max_tasks": 8,
             "cloud_max_tasks": 20,
+            "uav_max_tasks": 5,
             "uav_bandwidth": 12.0,     # Mbps
             "edge_bandwidth": 300.0,   # Mbps (local MEC link)
             "cloud_bandwidth": 80.0,   # Mbps (WAN backhaul to Cloud)
@@ -120,12 +121,13 @@ class Simulator:
             for u in cfg.get("custom_uavs", [])
             if isinstance(u, dict) and "uav_id" in u
         }
+        default_uav_max_tasks = int(cfg.get("uav_max_tasks", 5))
         for i in range(1, cfg["num_uavs"] + 1):
             override = custom_uavs.get(i, {})
             cpu = float(override.get("cpu_capacity", uav_capacities[(i - 1) % len(uav_capacities)]))
             bw = float(override.get("bandwidth", uav_bandwidths[(i - 1) % len(uav_bandwidths)]))
             battery = float(override.get("battery", uav_batteries[(i - 1) % len(uav_batteries)]))
-            max_tasks = int(override.get("max_tasks", 5))
+            max_tasks = int(override.get("max_tasks", default_uav_max_tasks))
             self.uavs.append(
                 UAV(
                     uav_id=i,

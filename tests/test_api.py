@@ -255,3 +255,46 @@ def test_compare_with_infeasible_tasks_returns_strict_json(client):
     assert dp_t6["task_id"] == 6
     assert dp_t6["status"] == "Infeasible"
     assert dp_t6["delay"] is None
+
+
+def test_environment_accepts_config_key_aliases(client):
+    payload = {
+        "config": {
+            "num_uavs": 2,
+            "num_edge_servers": 2,
+            "num_cloud_servers": 2,
+            "num_tasks": 3,
+            "seed": 123,
+            "use_benchmark_workload": False
+        }
+    }
+    res = client.post("/api/environment", json=payload)
+    assert res.status_code == 200
+    data = res.get_json()
+    assert len(data["edge_servers"]) == 2
+    assert len(data["cloud_servers"]) == 2
+    assert data["config"]["random_seed"] == 123
+
+
+@pytest.mark.parametrize("bad_field,bad_value", [
+    ("cpu_required", 0),
+    ("cpu_required", -2.0),
+    ("cpu_required", True),
+    ("deadline", 0),
+    ("deadline", -1.5),
+    ("deadline", False),
+])
+def test_simulate_rejects_invalid_cpu_or_deadline(client, bad_field, bad_value):
+    task = {
+        "task_id": 1,
+        "uav_id": 1,
+        "task_type": "Mapping",
+        "size": 100.0,
+        "cpu_required": 2.0,
+        "priority": "High",
+        "deadline": 5.0
+    }
+    task[bad_field] = bad_value
+    res = client.post("/api/simulate", json={"algorithm": "greedy", "custom_tasks": [task]})
+    assert res.status_code == 400
+    assert "error" in res.get_json()

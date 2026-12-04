@@ -68,3 +68,31 @@ def test_cloud_cost_calculation():
     assert cost["network_latency"] == 2.5
     assert cost["processing_time"] == 0.1
     assert round(cost["total_delay"], 2) == 3.0
+
+
+def test_none_targets_and_infinite_latency():
+    task = Task(1, 1, "Detect", size=50, cpu_required=5.0, priority="High", deadline=5.0)
+    edge = EdgeServer(1, cpu_capacity=10.0, max_tasks=5, bandwidth=100.0)
+
+    assert calculate_uav_cost(task, None)["is_feasible"] is False
+    assert calculate_edge_cost(task, None)["is_feasible"] is False
+    assert calculate_cloud_cost(task, None)["is_feasible"] is False
+
+    inf_edge = calculate_edge_cost(task, edge, network_latency=float("inf"))
+    assert inf_edge["total_delay"] == float("inf")
+    assert inf_edge["uav_energy"] == float("inf")
+    assert inf_edge["is_feasible"] is False
+
+
+def test_energy_and_negative_latency_clamping():
+    task = Task(1, 1, "Analytics", size=100, cpu_required=4.0, priority="Medium", deadline=10.0)
+    uav = UAV(1, cpu_capacity=2.0, battery=90, bandwidth=15)
+    edge = EdgeServer(1, cpu_capacity=10.0, max_tasks=5, bandwidth=100.0)
+
+    u_cost = calculate_uav_cost(task, uav)
+    assert u_cost["uav_energy"] == pytest.approx(2.0 * 2.0)  # P_UAV_COMP * 2.0s
+
+    e_cost = calculate_edge_cost(task, edge, network_latency=-3.0)
+    assert e_cost["network_latency"] == 0.0
+    # Tx = 8.0s * 1.2W + Idle = 0.4s * 0.2W = 9.68 J
+    assert e_cost["uav_energy"] == pytest.approx(8.0 * 1.2 + 0.4 * 0.2)

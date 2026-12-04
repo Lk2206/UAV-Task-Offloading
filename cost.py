@@ -92,14 +92,11 @@ def calculate_uav_cost(task, uav):
     }
 
 
-def calculate_edge_cost(task, edge, network_latency=0.0):
-    """
-    Calculate cost for Edge Server offloading.
-    Network latency is the shortest-path communication latency from UAV to Edge.
-    """
-    if edge is None:
+def _calculate_remote_server_cost(task, server, tier_label, network_latency=0.0):
+    """Shared cost, delay, and UAV energy calculation for Edge and Cloud offloading."""
+    if server is None:
         return {
-            "location": "Edge Unknown",
+            "location": f"{tier_label} Unknown",
             "processing_time": float("inf"),
             "transmission_time": float("inf"),
             "network_latency": float("inf"),
@@ -108,8 +105,8 @@ def calculate_edge_cost(task, edge, network_latency=0.0):
             "is_feasible": False
         }
 
-    processing_time = calculate_processing_time(task, edge.cpu_capacity)
-    transmission_time = calculate_transmission_time(task.size, edge.bandwidth)
+    processing_time = calculate_processing_time(task, server.cpu_capacity)
+    transmission_time = calculate_transmission_time(task.size, server.bandwidth)
     latency = max(0.0, float(network_latency)) if network_latency != float("inf") else float("inf")
 
     if (
@@ -125,14 +122,22 @@ def calculate_edge_cost(task, edge, network_latency=0.0):
         uav_energy = (P_UAV_TX * transmission_time) + (P_UAV_IDLE * (latency + processing_time))
 
     return {
-        "location": f"Edge {edge.server_id}",
+        "location": f"{tier_label} {server.server_id}",
         "processing_time": processing_time,
         "transmission_time": transmission_time,
         "network_latency": latency,
         "total_delay": total_delay,
         "uav_energy": uav_energy,
-        "is_feasible": total_delay != float("inf") and edge.has_capacity(task)
+        "is_feasible": total_delay != float("inf") and server.has_capacity(task)
     }
+
+
+def calculate_edge_cost(task, edge, network_latency=0.0):
+    """
+    Calculate cost for Edge Server offloading.
+    Network latency is the shortest-path communication latency from UAV to Edge.
+    """
+    return _calculate_remote_server_cost(task, edge, "Edge", network_latency=network_latency)
 
 
 def calculate_cloud_cost(task, cloud, network_latency=0.0):
@@ -140,38 +145,4 @@ def calculate_cloud_cost(task, cloud, network_latency=0.0):
     Calculate cost for Cloud Server offloading.
     Network latency is the shortest-path communication latency from UAV to Cloud.
     """
-    if cloud is None:
-        return {
-            "location": "Cloud Unknown",
-            "processing_time": float("inf"),
-            "transmission_time": float("inf"),
-            "network_latency": float("inf"),
-            "total_delay": float("inf"),
-            "uav_energy": float("inf"),
-            "is_feasible": False
-        }
-
-    processing_time = calculate_processing_time(task, cloud.cpu_capacity)
-    transmission_time = calculate_transmission_time(task.size, cloud.bandwidth)
-    latency = max(0.0, float(network_latency)) if network_latency != float("inf") else float("inf")
-
-    if (
-        processing_time == float("inf")
-        or transmission_time == float("inf")
-        or latency == float("inf")
-    ):
-        total_delay = float("inf")
-        uav_energy = float("inf")
-    else:
-        total_delay = transmission_time + latency + processing_time
-        uav_energy = (P_UAV_TX * transmission_time) + (P_UAV_IDLE * (latency + processing_time))
-
-    return {
-        "location": f"Cloud {cloud.server_id}",
-        "processing_time": processing_time,
-        "transmission_time": transmission_time,
-        "network_latency": latency,
-        "total_delay": total_delay,
-        "uav_energy": uav_energy,
-        "is_feasible": total_delay != float("inf") and cloud.has_capacity(task)
-    }
+    return _calculate_remote_server_cost(task, cloud, "Cloud", network_latency=network_latency)

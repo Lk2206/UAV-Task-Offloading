@@ -101,3 +101,24 @@ def test_dp_matches_greedy_total_delay_without_rounding_drift():
     assert [a["location"] for a in g["allocations"]] == [a["location"] for a in d["allocations"]]
     assert g["metrics"]["total_delay"] == d["metrics"]["total_delay"]
     assert g["metrics"]["total_energy"] == d["metrics"]["total_energy"]
+    assert g["metrics"]["total_tx_delay"] == d["metrics"]["total_tx_delay"]
+    assert g["metrics"]["total_proc_delay"] == d["metrics"]["total_proc_delay"]
+
+
+def test_simulator_respects_uav_max_tasks_config():
+    cfg = Simulator.get_default_config()
+    cfg["uav_max_tasks"] = 1
+    sim = Simulator(cfg)
+    assert all(u.max_tasks == 1 for u in sim.uavs)
+
+
+def test_compare_all_marks_dp_unsupported_above_task_threshold():
+    cfg = Simulator.get_default_config()
+    cfg["num_tasks"] = 26
+    cfg["use_benchmark_workload"] = False
+    sim = Simulator(cfg)
+
+    comp = sim.compare_all()
+    assert comp["results"]["greedy"]["metrics"]["tasks_completed"] > 0
+    assert comp["results"]["dp"]["status"] == "unsupported"
+    assert comp["results"]["dp"]["metrics"]["delay_improvement_pct"] is None
